@@ -1,0 +1,512 @@
+'use strict';
+
+const api = window.todoApi;
+const $ = (selector) => document.querySelector(selector);
+
+const els = {
+  quickInput: $('#quick-input'),
+  tabs: Array.from(document.querySelectorAll('.tab')),
+  list: $('#todo-list'),
+  emptyDetail: $('#detail-empty'),
+  detail: $('#detail-view'),
+  title: $('#detail-title'),
+  meta: $('#detail-meta'),
+  saveStatus: $('#save-status'),
+  preview: $('#preview'),
+  editor: $('#editor'),
+  toggleMode: $('#toggle-mode-btn'),
+  redo: $('#redo-btn'),
+  remove: $('#delete-btn'),
+  sync: $('#sync-btn'),
+  syncModal: $('#sync-modal'),
+  syncModalTitle: $('#sync-modal-title'),
+  syncSteps: $('#sync-steps'),
+  syncModalDesc: $('#sync-modal-desc'),
+  syncModalCmd: $('#sync-modal-cmd'),
+  syncModalActions: $('#sync-modal-actions'),
+  syncModalClose: $('#sync-modal-close'),
+  toast: $('#toast'),
+};
+
+const SYNC_STEPS = [
+  { key: 'check', label: '检查 Git 仓库配置' },
+  { key: 'add', label: '暂存 data 目录文件' },
+  { key: 'commit', label: '提交本地更改' },
+  { key: 'pull', label: '拉取服务器更改' },
+  { key: 'push', label: '推送到服务器' },
+];
+
+const state = {
+  view: 'todo',
+  items: [],
+  selected: null,
+  content: '',
+  draft: '',
+  mode: 'preview',
+  syncStatuses: {},
+};
+
+let toastTimer = null;
+let statusTimer = null;
+let saveTimer = null;
+let pendingText = null;
+let saveChain = Promise.resolve();
+
+function unwrap(res) {
+  if (!res || !res.ok) throw new Error((res && res.error) || '操作失败');
+  return res.data;
+}
+
+function toast(message, isError) {
+  els.toast.textContent = message;
+  els.toast.classList.toggle('error', Boolean(isError));
+  els.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2400);
+}
+
+function setSaveStatus(text) {
+  els.saveStatus.textContent = text;
+  clearTimeout(statusTimer);
+  if (text) {
+    statusTimer = setTimeout(() => {
+      els.saveStatus.textContent = '';
+    }, 1800);
+  }
+}
+
+async function loadList() {
+  try {
+    const res = state.view === 'todo' ? await api.listTodos() : await api.listDone();
+    state.items = unwrap(res);
+    renderList();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+function renderList() {
+  els.list.innerHTML = '';
+
+  if (!state.items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'list-empty';
+    empty.textContent =
+      state.view === 'todo' ? '暂无待办，在上方输入内容快速创建' : '暂无已完成的待办';
+    els.list.appendChild(empty);
+    return;
+  }
+
+  let currentGroup = null;
+  for (const item of state.items) {
+    if (state.view === 'done' && item.date && item.date !== currentGroup) {
+      currentGroup = item.date;
+      const header = document.createElement('div');
+      header.className = 'group-header';
+      header.textContent = item.date;
+      els.list.appendChild(header);
+    }
+
+    const row = document.createElement('div');
+    row.className = 'list-item';
+    if (state.selected && state.selected.relPath === item.relPath) {
+      row.classList.add('selected');
+    }
+
+    const text = document.createElement('div');
+    text.className = 'item-text';
+
+    const title = document.createElement('div');
+    title.className = 'item-title';
+    title.textContent = item.title;
+
+    const excerpt = document.createElement('div');
+    excerpt.className = 'item-excerpt';
+    excerpt.textContent = item.excerpt || '（无更多内容）';
+
+    text.append(title, excerpt);
+    row.appendChild(text);
+
+    if (state.view === 'todo') {
+      const done = document.createElement('button');
+      done.type = 'button';
+      done.className = 'item-complete';
+      done.title = '标记完成';
+      done.textContent = '✓';
+      done.addEventListener('click', (event) => {
+        event.stopPropagation();
+        completeItem(item);
+      });
+      row.appendChild(done);
+    }
+
+    row.addEventListener('click', () => selectItem(item));
+    els.list.appendChild(row);
+  }
+}
+
+function scheduleSave() {
+  pendingText = els.editor.value;
+  state.draft = pendingText;
+  setSaveStatus('保存中…');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(persistDraft, 250);
+}
+
+function persistDraft() {
+  clearTimeout(saveTimer);
+  if (pendingText === null || !state.selected) return;
+  const text = pendingText;
+  const relPath = state.selected.relPath;
+  pendingText = null;
+
+  // 串行写入，避免连续输入时旧内容覆盖新内容
+  saveChain = saveChain
+    .then(async () => {
+      const updated = unwrap(await api.writeTodo(relPath, text));
+      if (state.selected && state.selected.relPath === relPath) {
+        state.content = text;
+        state.selected = Object.assign({}, state.selected, {
+          title: updated.title,
+          excerpt: updated.excerpt,
+        });
+        const index = state.items.findIndex((item) => item.relPath === relPath);
+        if (index !== -1) state.items[index] = state.selected;
+        renderList();
+      }
+      setSaveStatus('已自动保存');
+    })
+    .catch((err) => {
+      pendingText = text;
+      setSaveStatus('保存失败');
+      toast(err.message, true);
+    });
+  return saveChain;
+}
+
+async function flushDraft() {
+  persistDraft();
+  await saveChain;
+}
+
+// 目录内文件发生外部增删改时刷新列表与当前详情
+async function handleDataChanged() {
+  const previous = state.selected ? state.selected.relPath : null;
+  await loadList();
+
+  if (!previous) return;
+  const current = state.items.find((item) => item.relPath === previous);
+  if (!current) {
+    state.selected = null;
+    state.content = '';
+    state.draft = '';
+    state.mode = 'preview';
+    setSaveStatus('');
+    renderDetail();
+    return;
+  }
+
+  // 编辑中不覆盖文本域，避免打断正在输入的内容
+  if (state.mode === 'edit') return;
+
+  try {
+    const content = unwrap(await api.readTodo(current.relPath));
+    state.content = content;
+    state.draft = content;
+    state.selected = current;
+    renderDetail();
+  } catch (_) {
+    /* 文件可能刚被移除，后续事件会清理选中项 */
+  }
+}
+
+async function selectItem(item) {
+  await flushDraft();
+  try {
+    const content = unwrap(await api.readTodo(item.relPath));
+    state.selected = item;
+    state.content = content;
+    state.draft = content;
+    state.mode = 'preview';
+    setSaveStatus('');
+    renderDetail();
+    renderList();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+function renderPreview() {
+  const res = api.renderMarkdown(state.content);
+  if (res && res.ok) {
+    els.preview.innerHTML = res.html;
+  } else {
+    els.preview.textContent = state.content;
+    if (res && res.error) toast(res.error, true);
+  }
+}
+
+function renderDetail() {
+  if (!state.selected) {
+    els.detail.classList.add('hidden');
+    els.emptyDetail.classList.remove('hidden');
+    return;
+  }
+
+  const isDone = state.selected.status === 'done';
+  if (isDone) state.mode = 'preview';
+
+  els.emptyDetail.classList.add('hidden');
+  els.detail.classList.remove('hidden');
+  els.title.textContent = state.selected.title;
+  els.meta.textContent = isDone
+    ? `已完成 · ${state.selected.date}`
+    : `待办 · ${state.selected.name}`;
+
+  const editing = state.mode === 'edit';
+  els.preview.classList.toggle('hidden', editing);
+  els.editor.classList.toggle('hidden', !editing);
+  els.toggleMode.textContent = editing ? '预览' : '编辑';
+  els.toggleMode.classList.toggle('active', editing);
+  els.toggleMode.classList.toggle('hidden', isDone);
+  els.redo.classList.toggle('hidden', !isDone);
+
+  if (editing) {
+    els.editor.value = state.draft;
+    els.editor.focus();
+  } else {
+    renderPreview();
+  }
+}
+
+function enterEdit() {
+  if (!state.selected || state.selected.status === 'done') return;
+  state.draft = state.content;
+  state.mode = 'edit';
+  renderDetail();
+}
+
+async function quickCreate() {
+  await flushDraft();
+  const value = els.quickInput.value.trim();
+  if (!value) {
+    toast('请输入待办内容');
+    els.quickInput.focus();
+    return;
+  }
+  try {
+    const created = unwrap(await api.createTodo(value));
+    els.quickInput.value = '';
+    if (state.view !== 'todo') {
+      state.view = 'todo';
+      updateTabs();
+    }
+    await loadList();
+    const item = state.items.find((entry) => entry.relPath === created.relPath) || created;
+    await selectItem(item);
+    toast('已创建待办');
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function completeItem(item) {
+  await flushDraft();
+  try {
+    unwrap(await api.completeTodo(item.relPath));
+    if (state.selected && state.selected.relPath === item.relPath) {
+      state.selected = null;
+      state.content = '';
+      state.draft = '';
+      state.mode = 'preview';
+      setSaveStatus('');
+      renderDetail();
+    }
+    await loadList();
+    toast('已完成，已移入 done 目录');
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function redoSelected() {
+  if (!state.selected) return;
+  await flushDraft();
+  try {
+    const copy = unwrap(await api.redoTodo(state.selected.relPath));
+    state.view = 'todo';
+    state.selected = null;
+    state.content = '';
+    state.draft = '';
+    state.mode = 'preview';
+    setSaveStatus('');
+    updateTabs();
+    await loadList();
+    const item = state.items.find((entry) => entry.relPath === copy.relPath) || copy;
+    await selectItem(item);
+    toast('已复制到待办列表');
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function removeSelected() {
+  if (!state.selected) return;
+  if (!window.confirm('确定删除这个待办项吗？此操作不可撤销。')) return;
+  await flushDraft();
+  try {
+    unwrap(await api.deleteTodo(state.selected.relPath));
+    state.selected = null;
+    state.content = '';
+    state.draft = '';
+    state.mode = 'preview';
+    setSaveStatus('');
+    renderDetail();
+    await loadList();
+    toast('已删除');
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+function renderSyncSteps() {
+  els.syncSteps.innerHTML = '';
+  for (const step of SYNC_STEPS) {
+    const status = state.syncStatuses[step.key] || 'pending';
+    const row = document.createElement('div');
+    row.className = `sync-step ${status}`;
+
+    const icon = document.createElement('span');
+    icon.className = 'sync-step-icon';
+    icon.textContent =
+      status === 'done' ? '✓' : status === 'failed' ? '!' : status === 'running' ? '·' : '';
+
+    const label = document.createElement('span');
+    label.className = 'sync-step-label';
+    label.textContent = step.label;
+    row.append(icon, label);
+
+    const message = state.syncStatuses[`${step.key}Message`];
+    if (message) {
+      const text = document.createElement('span');
+      text.className = 'sync-step-message';
+      text.textContent = message;
+      row.appendChild(text);
+    }
+
+    els.syncSteps.appendChild(row);
+  }
+}
+
+function setSyncStep(progress) {
+  state.syncStatuses[progress.key] = progress.status;
+  state.syncStatuses[`${progress.key}Message`] = progress.message || '';
+  renderSyncSteps();
+}
+
+function showSyncModal(title, desc, command, closable) {
+  els.syncModalTitle.textContent = title;
+  els.syncModalDesc.textContent = desc || '';
+  els.syncModalDesc.classList.toggle('hidden', !desc);
+  els.syncModalCmd.textContent = command || '';
+  els.syncModalCmd.classList.toggle('hidden', !command);
+  els.syncModalActions.classList.toggle('hidden', !closable);
+  els.syncModal.classList.remove('hidden');
+}
+
+function hideSyncModal() {
+  els.syncModal.classList.add('hidden');
+}
+
+async function runSync() {
+  await flushDraft();
+  state.syncStatuses = {};
+  renderSyncSteps();
+  showSyncModal('正在同步', '', '', false);
+  els.sync.disabled = true;
+
+  const unsubscribe = api.onSyncProgress(setSyncStep);
+  try {
+    const result = unwrap(await api.syncData());
+    const dir = result.dataDir || 'data';
+    if (result.state === 'ok') {
+      showSyncModal('同步完成', 'data 目录已与服务器同步。', '', true);
+    } else if (result.state === 'no-git') {
+      showSyncModal('未找到 Git', '同步依赖 Git，请先安装 Git 后重试。', '', true);
+    } else if (result.state === 'no-repo') {
+      showSyncModal(
+        '尚未配置 Git 仓库',
+        'data 目录还没有关联 Git 仓库。请手动执行以下命令后重试，程序不会自动初始化：',
+        `cd "${dir}"\ngit init\ngit remote add origin <服务器仓库地址>`,
+        true
+      );
+    } else if (result.state === 'no-remote') {
+      showSyncModal(
+        '尚未配置远程仓库',
+        '本地仓库已存在，但还没有指向服务器的远程地址。请手动添加：',
+        `cd "${dir}"\ngit remote add origin <服务器仓库地址>`,
+        true
+      );
+    } else if (result.state === 'error') {
+      showSyncModal(
+        '同步失败',
+        `失败步骤：${result.step}。${result.message || '未知错误'}`,
+        '',
+        true
+      );
+    }
+  } catch (err) {
+    showSyncModal('同步失败', err.message, '', true);
+  } finally {
+    unsubscribe();
+    els.sync.disabled = false;
+  }
+}
+
+function updateTabs() {
+  els.tabs.forEach((tab) => {
+    tab.classList.toggle('active', tab.dataset.view === state.view);
+  });
+}
+
+async function switchView(view) {
+  await flushDraft();
+  state.view = view;
+  state.selected = null;
+  state.content = '';
+  state.draft = '';
+  state.mode = 'preview';
+  setSaveStatus('');
+  updateTabs();
+  renderDetail();
+  await loadList();
+}
+
+els.quickInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') quickCreate();
+});
+
+els.tabs.forEach((tab) => {
+  tab.addEventListener('click', () => switchView(tab.dataset.view));
+});
+
+els.toggleMode.addEventListener('click', async () => {
+  if (state.mode === 'edit') {
+    await flushDraft();
+    state.mode = 'preview';
+    setSaveStatus('');
+    renderDetail();
+  } else {
+    enterEdit();
+  }
+});
+els.redo.addEventListener('click', redoSelected);
+els.remove.addEventListener('click', removeSelected);
+els.editor.addEventListener('input', scheduleSave);
+els.sync.addEventListener('click', runSync);
+els.syncModalClose.addEventListener('click', hideSyncModal);
+
+api.onDataChanged(handleDataChanged);
+
+updateTabs();
+loadList();

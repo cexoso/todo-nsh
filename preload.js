@@ -1,0 +1,40 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+const { marked } = require('marked');
+
+marked.setOptions({ gfm: true, breaks: true });
+
+function call(channel, ...args) {
+  return ipcRenderer.invoke(channel, ...args);
+}
+
+contextBridge.exposeInMainWorld('todoApi', {
+  listTodos: () => call('todo:list'),
+  listDone: () => call('done:list'),
+  createTodo: (content) => call('todo:create', content),
+  readTodo: (relPath) => call('todo:read', relPath),
+  writeTodo: (relPath, content) => call('todo:write', relPath, content),
+  completeTodo: (relPath) => call('todo:complete', relPath),
+  redoTodo: (relPath) => call('todo:redo', relPath),
+  deleteTodo: (relPath) => call('todo:delete', relPath),
+  syncData: () => call('sync:run'),
+  syncInfo: () => call('sync:info'),
+  onSyncProgress: (listener) => {
+    const subscription = (_event, progress) => listener(progress);
+    ipcRenderer.on('sync:progress', subscription);
+    return () => ipcRenderer.removeListener('sync:progress', subscription);
+  },
+  onDataChanged: (listener) => {
+    const subscription = () => listener();
+    ipcRenderer.on('data:changed', subscription);
+    return () => ipcRenderer.removeListener('data:changed', subscription);
+  },
+  renderMarkdown: (markdown) => {
+    try {
+      return { ok: true, html: marked.parse(String(markdown || '')) };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  },
+});

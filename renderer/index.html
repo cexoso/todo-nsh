@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:;"
+    />
+    <title>待办</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <header class="sidebar-header">
+          <div class="header-title">
+            <h1>待办</h1>
+            <button id="sync-btn" class="sync-button" type="button" title="与 Git 服务器同步">同步</button>
+          </div>
+          <div class="quick-add">
+            <input
+              id="quick-input"
+              type="text"
+              placeholder="输入内容，回车快速创建"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+          <nav class="tabs">
+            <button class="tab active" type="button" data-view="todo">待办</button>
+            <button class="tab" type="button" data-view="done">已完成</button>
+          </nav>
+        </header>
+        <div id="todo-list" class="list"></div>
+      </aside>
+
+      <main class="detail-pane">
+        <div id="detail-empty" class="empty-state">
+          <div class="empty-icon">✓</div>
+          <p>从左侧选择一个待办项查看详情</p>
+          <span>详情页支持 Markdown，默认预览，编辑内容自动保存</span>
+        </div>
+
+        <section id="detail-view" class="detail hidden">
+          <div class="toolbar">
+            <div class="toolbar-info">
+              <h2 id="detail-title"></h2>
+              <span class="meta-line">
+                <span id="detail-meta" class="meta"></span>
+                <span id="save-status" class="save-status"></span>
+              </span>
+            </div>
+            <div class="toolbar-actions">
+              <button id="toggle-mode-btn" type="button">编辑</button>
+              <button id="redo-btn" type="button" class="primary-soft hidden">重做</button>
+              <button id="delete-btn" type="button" class="danger">删除</button>
+            </div>
+          </div>
+
+          <div class="content-area">
+            <div id="preview" class="markdown-body"></div>
+            <textarea
+              id="editor"
+              class="editor hidden"
+              spellcheck="false"
+              aria-label="Markdown 编辑器"
+            ></textarea>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="sync-modal" class="modal hidden">
+      <div class="modal-card">
+        <h3 id="sync-modal-title">正在同步</h3>
+        <div id="sync-steps" class="sync-steps"></div>
+        <p id="sync-modal-desc" class="hidden"></p>
+        <pre id="sync-modal-cmd" class="hidden"></pre>
+        <div id="sync-modal-actions" class="modal-actions hidden">
+          <button id="sync-modal-close" type="button" class="primary">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+    <script src="renderer.js"></script>
+  </body>
+</html>
