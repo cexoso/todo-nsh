@@ -15,6 +15,7 @@ const els = {
   preview: $('#preview'),
   editor: $('#editor'),
   toggleMode: $('#toggle-mode-btn'),
+  priority: $('#priority-select'),
   redo: $('#redo-btn'),
   remove: $('#delete-btn'),
   sync: $('#sync-btn'),
@@ -112,6 +113,12 @@ function renderList() {
     if (state.selected && state.selected.relPath === item.relPath) {
       row.classList.add('selected');
     }
+
+    const badge = document.createElement('span');
+    const level = item.priority >= 5 ? 'high' : item.priority >= 3 ? 'mid' : 'low';
+    badge.className = `priority-badge ${level}`;
+    badge.textContent = `P${item.priority}`;
+    row.appendChild(badge);
 
     const text = document.createElement('div');
     text.className = 'item-text';
@@ -269,6 +276,8 @@ function renderDetail() {
   els.toggleMode.textContent = editing ? '预览' : '编辑';
   els.toggleMode.classList.toggle('active', editing);
   els.toggleMode.classList.toggle('hidden', isDone);
+  els.priority.classList.toggle('hidden', isDone);
+  els.priority.value = String(state.selected.priority || 0);
   els.redo.classList.toggle('hidden', !isDone);
 
   if (editing) {
@@ -324,6 +333,27 @@ async function completeItem(item) {
     }
     await loadList();
     toast('已完成，已移入 done 目录');
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function changePriority() {
+  if (!state.selected || state.selected.status === 'done') return;
+  await flushDraft();
+  const relPath = state.selected.relPath;
+  try {
+    const updated = unwrap(await api.setPriority(relPath, Number(els.priority.value)));
+    const content = unwrap(await api.readTodo(relPath));
+    state.content = content;
+    state.draft = content;
+    state.selected = Object.assign({}, state.selected, updated);
+    if (state.mode === 'edit') els.editor.value = content;
+    const index = state.items.findIndex((item) => item.relPath === relPath);
+    if (index !== -1) state.items[index] = state.selected;
+    renderDetail();
+    renderList();
+    toast('优先级已更新');
   } catch (err) {
     toast(err.message, true);
   }
@@ -502,6 +532,7 @@ els.toggleMode.addEventListener('click', async () => {
 });
 els.redo.addEventListener('click', redoSelected);
 els.remove.addEventListener('click', removeSelected);
+els.priority.addEventListener('change', changePriority);
 els.editor.addEventListener('input', scheduleSave);
 els.sync.addEventListener('click', runSync);
 els.syncModalClose.addEventListener('click', hideSyncModal);

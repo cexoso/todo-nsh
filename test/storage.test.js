@@ -9,6 +9,7 @@ const { execFileSync } = require('child_process');
 const { createStorage, migrateLegacyData } = require('../lib/storage');
 const { inspect, sync } = require('../lib/sync');
 const { watchDirectories } = require('../lib/watcher');
+const { parsePriority, stripFrontmatter } = require('../lib/markdown');
 
 function withTempStorage(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-list-test-'));
@@ -313,4 +314,56 @@ test('目录监听：文件新增与删除都会触发变更通知', async () =>
     stop();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('优先级工具：默认值、范围限制与 frontmatter 清理', () => {
+  assert.equal(parsePriority('# 无元数据'), 0);
+  assert.equal(parsePriority('---\npriority: 5\n---\n# 任务'), 5);
+  assert.equal(parsePriority('---\npriority: 99\n---\n# 任务'), 7);
+  assert.equal(parsePriority('---\npriority: -3\n---\n# 任务'), 0);
+  assert.equal(stripFrontmatter('---\npriority: 2\n---\n# 任务\n正文'), '# 任务\n正文');
+});
+
+test('优先级：写入 frontmatter 并保留正文，重复设置不产生多份元数据', () => {
+  withTempStorage((storage, dir) => {
+    const item = storage.createTodo('# 任务\n正文');
+    assert.equal(item.priority, 0);
+
+    const updated = storage.setPriority(item.relPath, 6);
+    assert.equal(updated.priority, 6);
+    const first = fs.readFileSync(path.join(dir, item.relPath), 'utf8');
+    assert.equal(first, '---\npriority: 6\n---\n# 任务\n正文');
+
+    const again = storage.setPriority(item.relPath, 1);
+    assert.equal(again.priority, 1);
+    const second = fs.readFileSync(path.join(dir, item.relPath), 'utf8');
+    assert.equal(second, '---\npriority: 1\n---\n# 任务\n正文');
+    assert.equal((second.match(/priority:/g) || []).length, 1);
+  });
+});
+
+test('列表排序：按优先级从高到低展示', () => {
+  withTempStorage((storage) => {
+    const low = storage.createTodo('低优先级');
+    const mid = storage.createTodo('中优先级');
+    const high = storage.createTodo('高优先级');
+    storage.setPriority(low.relPath, 2);
+    storage.setPriority(mid.relPath, 5);
+    storage.setPriority(high.relPath, 7);
+
+    const list = storage.listTodos();
+    assert.deepEqual(list.map((item) => item.title), ['高优先级', '中优先级', '低优先级']);
+    assert.deepEqual(list.map((item) => item.priority), [7, 5, 2]);
+  });
+});
+
+test('重做：复制后保留优先级', () => {
+  withTempStorage((storage) => {
+    const done = storage.completeTodo(
+      storage.setPriority(storage.createTodo('# 复盘').relPath, 4).relPath,
+      '2026-12-16'
+    );
+    const copy = storage.redoTodo(done.relPath);
+    assert.equal(copy.priority, 4);
+  });
 });

@@ -29,6 +29,7 @@ handle('done:list', () => storage.listDone());
 handle('todo:create', (content) => storage.createTodo(content));
 handle('todo:read', (relPath) => storage.readTodo(relPath));
 handle('todo:write', (relPath, content) => storage.writeTodo(relPath, content));
+handle('todo:priority', (relPath, priority) => storage.setPriority(relPath, priority));
 handle('todo:complete', (relPath) => storage.completeTodo(relPath));
 handle('todo:redo', (relPath) => storage.redoTodo(relPath));
 handle('todo:delete', (relPath) => storage.deleteTodo(relPath));

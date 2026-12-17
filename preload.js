@@ -2,6 +2,7 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 const { marked } = require('marked');
+const { stripFrontmatter } = require('./lib/markdown');
 
 marked.setOptions({ gfm: true, breaks: true });
 
@@ -15,6 +16,7 @@ contextBridge.exposeInMainWorld('todoApi', {
   createTodo: (content) => call('todo:create', content),
   readTodo: (relPath) => call('todo:read', relPath),
   writeTodo: (relPath, content) => call('todo:write', relPath, content),
+  setPriority: (relPath, priority) => call('todo:priority', relPath, priority),
   completeTodo: (relPath) => call('todo:complete', relPath),
   redoTodo: (relPath) => call('todo:redo', relPath),
   deleteTodo: (relPath) => call('todo:delete', relPath),
@@ -32,7 +34,7 @@ contextBridge.exposeInMainWorld('todoApi', {
   },
   renderMarkdown: (markdown) => {
     try {
-      return { ok: true, html: marked.parse(String(markdown || '')) };
+      return { ok: true, html: marked.parse(stripFrontmatter(markdown)) };
     } catch (err) {
       return { ok: false, error: String(err) };
     }

@@ -184,6 +184,32 @@ button {
   transition: background 0.12s, border-color 0.12s;
 }
 
+.priority-badge {
+  flex: 0 0 auto;
+  min-width: 26px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.priority-badge.high {
+  background: #fdecec;
+  color: #c0392b;
+}
+
+.priority-badge.mid {
+  background: #fff4e3;
+  color: #b9770e;
+}
+
+.priority-badge.low {
+  background: #eef1f6;
+  color: #6b7787;
+}
+
 .item-text {
   flex: 1;
   min-width: 0;
@@ -360,6 +386,31 @@ button {
 
 .toolbar-actions .danger {
   color: var(--danger);
+}
+
+.priority-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.priority-field select {
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.priority-field select:focus {
+  outline: none;
+  border-color: var(--accent);
 }
 
 .content-area {
