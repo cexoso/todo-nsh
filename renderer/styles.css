@@ -77,6 +77,91 @@ button {
   letter-spacing: 0.2px;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.header-actions #focus-btn {
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid #1c8a5c;
+  border-radius: 7px;
+  background: #1c8a5c;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(28, 138, 92, 0.25);
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.header-actions #focus-btn:hover {
+  background: #15734c;
+  box-shadow: 0 3px 10px rgba(28, 138, 92, 0.35);
+}
+
+.focus-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(18, 25, 38, 0.78);
+  z-index: 30;
+}
+
+.focus-card {
+  width: 380px;
+  max-width: calc(100vw - 48px);
+  padding: 40px 32px 32px;
+  border-radius: 16px;
+  background: #fff;
+  text-align: center;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+
+.focus-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #edfaf3;
+  color: #1c8a5c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.focus-timer {
+  margin: 18px 0 8px;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 72px;
+  font-weight: 700;
+  color: #1c8a5c;
+  letter-spacing: 2px;
+  line-height: 1.1;
+}
+
+.focus-tip {
+  margin: 0 0 28px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.focus-stop {
+  height: 38px;
+  padding: 0 28px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.focus-stop:hover {
+  background: #c02f3b;
+}
+
 .sync-button {
   height: 30px;
   padding: 0 16px;

@@ -15,7 +15,10 @@
         <header class="sidebar-header">
           <div class="header-title">
             <h1>待办</h1>
-            <button id="sync-btn" class="sync-button" type="button" title="与 Git 服务器同步">同步</button>
+            <div class="header-actions">
+              <button id="focus-btn" type="button" title="开始 25 分钟专注">专注</button>
+              <button id="sync-btn" class="sync-button" type="button" title="与 Git 服务器同步">同步</button>
+            </div>
           </div>
           <div class="quick-add">
             <input
@@ -92,6 +95,15 @@
         <div id="sync-modal-actions" class="modal-actions hidden">
           <button id="sync-modal-close" type="button" class="primary">关闭</button>
         </div>
+      </div>
+    </div>
+
+    <div id="focus-overlay" class="focus-overlay hidden">
+      <div class="focus-card">
+        <div class="focus-badge">专注中</div>
+        <div id="focus-timer" class="focus-timer">25:00</div>
+        <p class="focus-tip">保持专注，25 分钟后自动结束</p>
+        <button id="focus-stop-btn" type="button" class="focus-stop">停止专注</button>
       </div>
     </div>
 

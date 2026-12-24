@@ -19,6 +19,10 @@ const els = {
   redo: $('#redo-btn'),
   remove: $('#delete-btn'),
   sync: $('#sync-btn'),
+  focusBtn: $('#focus-btn'),
+  focusOverlay: $('#focus-overlay'),
+  focusTimer: $('#focus-timer'),
+  focusStop: $('#focus-stop-btn'),
   syncModal: $('#sync-modal'),
   syncModalTitle: $('#sync-modal-title'),
   syncSteps: $('#sync-steps'),
@@ -512,6 +516,44 @@ async function switchView(view) {
   await loadList();
 }
 
+// 专注计时仅在内存中运行，不写文件、不做记录
+const FOCUS_SECONDS = 25 * 60;
+let focusInterval = null;
+let focusEndAt = 0;
+
+function formatCountdown(seconds) {
+  const total = Math.max(0, Math.ceil(seconds));
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
+}
+
+function tickFocus() {
+  const remaining = (focusEndAt - Date.now()) / 1000;
+  if (remaining <= 0) {
+    stopFocus(true);
+    return;
+  }
+  els.focusTimer.textContent = formatCountdown(remaining);
+}
+
+function startFocus() {
+  if (focusInterval) return;
+  focusEndAt = Date.now() + FOCUS_SECONDS * 1000;
+  els.focusTimer.textContent = formatCountdown(FOCUS_SECONDS);
+  els.focusBtn.classList.add('hidden');
+  els.focusOverlay.classList.remove('hidden');
+  focusInterval = setInterval(tickFocus, 250);
+}
+
+function stopFocus(completed) {
+  clearInterval(focusInterval);
+  focusInterval = null;
+  els.focusOverlay.classList.add('hidden');
+  els.focusBtn.classList.remove('hidden');
+  if (completed) toast('专注完成');
+}
+
 els.quickInput.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') quickCreate();
 });
@@ -536,6 +578,8 @@ els.priority.addEventListener('change', changePriority);
 els.editor.addEventListener('input', scheduleSave);
 els.sync.addEventListener('click', runSync);
 els.syncModalClose.addEventListener('click', hideSyncModal);
+els.focusBtn.addEventListener('click', startFocus);
+els.focusStop.addEventListener('click', () => stopFocus(false));
 
 api.onDataChanged(handleDataChanged);
 
