@@ -30,6 +30,10 @@ const els = {
   syncModalCmd: $('#sync-modal-cmd'),
   syncModalActions: $('#sync-modal-actions'),
   syncModalClose: $('#sync-modal-close'),
+  confirmModal: $('#confirm-modal'),
+  confirmMessage: $('#confirm-message'),
+  confirmCancel: $('#confirm-cancel'),
+  confirmOk: $('#confirm-ok'),
   toast: $('#toast'),
 };
 
@@ -56,6 +60,10 @@ let statusTimer = null;
 let saveTimer = null;
 let pendingText = null;
 let saveChain = Promise.resolve();
+let previewSourceMap = new Map();
+let confirmResolver = null;
+
+const FRONTMATTER_RE = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
 
 function unwrap(res) {
   if (!res || !res.ok) throw new Error((res && res.error) || '操作失败');
@@ -247,6 +255,65 @@ async function selectItem(item) {
   }
 }
 
+// 将预览区的文本节点映射回 Markdown 源码偏移，供双击定位光标使用
+function buildPreviewSourceMap(source) {
+  const match = source.match(FRONTMATTER_RE);
+  const map = new Map();
+  const walker = document.createTreeWalker(els.preview, NodeFilter.SHOW_TEXT);
+  let cursor = match ? match[0].length : 0;
+  let node;
+
+  while ((node = walker.nextNode())) {
+    const text = node.nodeValue;
+    if (!text) continue;
+    const offsets = new Array(text.length);
+    const direct = source.indexOf(text, cursor);
+    if (direct !== -1 && direct <= cursor + text.length + 200) {
+      for (let i = 0; i < text.length; i += 1) offsets[i] = direct + i;
+      cursor = direct + text.length;
+    } else {
+      // 文本经过转义或实体转换时逐字符容错对齐，跳过 Markdown 语法字符
+      let src = cursor;
+      const searchEnd = Math.min(source.length, cursor + text.length * 3 + 200);
+      for (let i = 0; i < text.length; i += 1) {
+        const found = source.indexOf(text[i], src);
+        if (found !== -1 && found <= searchEnd) {
+          offsets[i] = found;
+          src = found + 1;
+        } else {
+          offsets[i] = src;
+        }
+      }
+      cursor = src;
+    }
+    map.set(node, offsets);
+  }
+  return map;
+}
+
+function sourceOffsetFromPoint(clientX, clientY) {
+  let node = null;
+  let offset = 0;
+  const position = document.caretPositionFromPoint
+    ? document.caretPositionFromPoint(clientX, clientY)
+    : null;
+  if (position) {
+    node = position.offsetNode;
+    offset = position.offset;
+  } else if (document.caretRangeFromPoint) {
+    const range = document.caretRangeFromPoint(clientX, clientY);
+    if (range) {
+      node = range.startContainer;
+      offset = range.startOffset;
+    }
+  }
+  if (!node || node.nodeType !== Node.TEXT_NODE) return null;
+  const offsets = previewSourceMap.get(node);
+  if (!offsets || !offsets.length) return null;
+  if (offset >= offsets.length) return offsets[offsets.length - 1] + 1;
+  return offsets[Math.max(0, offset)];
+}
+
 function renderPreview() {
   const res = api.renderMarkdown(state.content);
   if (res && res.ok) {
@@ -255,6 +322,7 @@ function renderPreview() {
     els.preview.textContent = state.content;
     if (res && res.error) toast(res.error, true);
   }
+  previewSourceMap = buildPreviewSourceMap(state.content);
 }
 
 function renderDetail() {
@@ -277,7 +345,8 @@ function renderDetail() {
   const editing = state.mode === 'edit';
   els.preview.classList.toggle('hidden', editing);
   els.editor.classList.toggle('hidden', !editing);
-  els.toggleMode.textContent = editing ? '预览' : '编辑';
+  els.toggleMode.textContent = editing ? '完成' : '编辑';
+  els.toggleMode.title = editing ? '完成编辑（Esc）' : '双击预览内容可直接编辑';
   els.toggleMode.classList.toggle('active', editing);
   els.toggleMode.classList.toggle('hidden', isDone);
   els.priority.classList.toggle('hidden', isDone);
@@ -292,10 +361,27 @@ function renderDetail() {
   }
 }
 
-function enterEdit() {
+function enterEdit(caretOffset) {
   if (!state.selected || state.selected.status === 'done') return;
+  const selection = window.getSelection();
+  if (selection) selection.removeAllRanges();
   state.draft = state.content;
   state.mode = 'edit';
+  renderDetail();
+  if (Number.isFinite(caretOffset)) {
+    const pos = Math.max(0, Math.min(caretOffset, els.editor.value.length));
+    els.editor.setSelectionRange(pos, pos);
+    const line = els.editor.value.slice(0, pos).split('\n').length - 1;
+    const lineHeight = parseFloat(getComputedStyle(els.editor).lineHeight) || 23;
+    els.editor.scrollTop = Math.max(0, line * lineHeight - els.editor.clientHeight / 2);
+  }
+}
+
+async function finishEdit() {
+  if (state.mode !== 'edit') return;
+  await flushDraft();
+  state.mode = 'preview';
+  setSaveStatus('');
   renderDetail();
 }
 
@@ -384,18 +470,38 @@ async function redoSelected() {
   }
 }
 
+function askConfirm(message) {
+  els.confirmMessage.textContent = message;
+  els.confirmModal.classList.remove('hidden');
+  els.confirmOk.focus();
+  return new Promise((resolve) => {
+    confirmResolver = resolve;
+  });
+}
+
+function closeConfirm(result) {
+  if (!confirmResolver) return;
+  const resolve = confirmResolver;
+  confirmResolver = null;
+  els.confirmModal.classList.add('hidden');
+  resolve(result);
+}
+
 async function removeSelected() {
   if (!state.selected) return;
-  if (!window.confirm('确定删除这个待办项吗？此操作不可撤销。')) return;
+  const relPath = state.selected.relPath;
+  if (!(await askConfirm('确定删除这个待办项吗？此操作不可撤销。'))) return;
   await flushDraft();
   try {
-    unwrap(await api.deleteTodo(state.selected.relPath));
-    state.selected = null;
-    state.content = '';
-    state.draft = '';
-    state.mode = 'preview';
-    setSaveStatus('');
-    renderDetail();
+    unwrap(await api.deleteTodo(relPath));
+    if (state.selected && state.selected.relPath === relPath) {
+      state.selected = null;
+      state.content = '';
+      state.draft = '';
+      state.mode = 'preview';
+      setSaveStatus('');
+      renderDetail();
+    }
     await loadList();
     toast('已删除');
   } catch (err) {
@@ -562,15 +668,41 @@ els.tabs.forEach((tab) => {
   tab.addEventListener('click', () => switchView(tab.dataset.view));
 });
 
-els.toggleMode.addEventListener('click', async () => {
+els.toggleMode.addEventListener('click', () => {
   if (state.mode === 'edit') {
-    await flushDraft();
-    state.mode = 'preview';
-    setSaveStatus('');
-    renderDetail();
+    finishEdit();
   } else {
     enterEdit();
   }
+});
+
+els.preview.addEventListener('dblclick', (event) => {
+  if (!state.selected || state.selected.status === 'done') return;
+  const offset = sourceOffsetFromPoint(event.clientX, event.clientY);
+  enterEdit(offset === null ? state.content.length : offset);
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (confirmResolver) {
+    event.preventDefault();
+    closeConfirm(false);
+    return;
+  }
+  if (state.mode !== 'edit') return;
+  if (
+    !els.syncModal.classList.contains('hidden') ||
+    !els.focusOverlay.classList.contains('hidden')
+  ) {
+    return;
+  }
+  event.preventDefault();
+  finishEdit();
+});
+els.confirmOk.addEventListener('click', () => closeConfirm(true));
+els.confirmCancel.addEventListener('click', () => closeConfirm(false));
+els.confirmModal.addEventListener('click', (event) => {
+  if (event.target === els.confirmModal) closeConfirm(false);
 });
 els.redo.addEventListener('click', redoSelected);
 els.remove.addEventListener('click', removeSelected);

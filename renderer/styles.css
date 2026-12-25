@@ -512,6 +512,11 @@ button {
   height: 100%;
   overflow: auto;
   padding: 24px 28px 40px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.75;
+  color: #2b3139;
+  overflow-wrap: break-word;
 }
 
 .editor {
@@ -519,16 +524,11 @@ button {
   outline: none;
   resize: none;
   background: #fbfcfd;
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-  font-size: 13.5px;
-  line-height: 1.7;
   tab-size: 2;
 }
 
 /* ---------- Markdown 排版 ---------- */
 .markdown-body {
-  line-height: 1.75;
-  color: #2b3139;
   word-wrap: break-word;
 }
 
@@ -759,6 +759,37 @@ button {
   background: var(--accent);
   color: #fff;
   font-size: 13px;
+}
+
+.confirm-card {
+  width: 400px;
+}
+
+.confirm-card .modal-actions {
+  gap: 8px;
+}
+
+.confirm-card .modal-actions button {
+  min-width: 76px;
+}
+
+.confirm-card .modal-actions #confirm-cancel {
+  border-color: var(--border);
+  background: #fff;
+  color: var(--text);
+}
+
+.confirm-card .modal-actions #confirm-cancel:hover {
+  background: #f5f7fa;
+}
+
+.confirm-card .modal-actions #confirm-ok {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+.confirm-card .modal-actions #confirm-ok:hover {
+  background: #c02f3b;
 }
 
 /* ---------- 提示 ---------- */

@@ -41,7 +41,7 @@
         <div id="detail-empty" class="empty-state">
           <div class="empty-icon">✓</div>
           <p>从左侧选择一个待办项查看详情</p>
-          <span>详情页支持 Markdown，默认预览，编辑内容自动保存</span>
+          <span>详情页支持 Markdown，默认预览，双击内容进入编辑，Esc 返回，内容自动保存</span>
         </div>
 
         <section id="detail-view" class="detail hidden">
@@ -67,7 +67,7 @@
                   <option value="7">7</option>
                 </select>
               </label>
-              <button id="toggle-mode-btn" type="button">编辑</button>
+              <button id="toggle-mode-btn" type="button" title="双击预览内容可直接编辑">编辑</button>
               <button id="redo-btn" type="button" class="primary-soft hidden">重做</button>
               <button id="delete-btn" type="button" class="danger">删除</button>
             </div>
@@ -94,6 +94,17 @@
         <pre id="sync-modal-cmd" class="hidden"></pre>
         <div id="sync-modal-actions" class="modal-actions hidden">
           <button id="sync-modal-close" type="button" class="primary">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="confirm-modal" class="modal hidden">
+      <div class="modal-card confirm-card">
+        <h3 id="confirm-title">确认删除</h3>
+        <p id="confirm-message">确定删除这个待办项吗？此操作不可撤销。</p>
+        <div class="modal-actions">
+          <button id="confirm-cancel" type="button">取消</button>
+          <button id="confirm-ok" type="button" class="danger-solid">删除</button>
         </div>
       </div>
     </div>
