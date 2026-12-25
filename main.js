@@ -33,6 +33,7 @@ handle('todo:priority', (relPath, priority) => storage.setPriority(relPath, prio
 handle('todo:complete', (relPath) => storage.completeTodo(relPath));
 handle('todo:redo', (relPath) => storage.redoTodo(relPath));
 handle('todo:delete', (relPath) => storage.deleteTodo(relPath));
+handle('todo:rename', (relPath, newName) => storage.renameTodo(relPath, newName));
 ipcMain.handle('sync:run', async (event) => {
   try {
     const win = BrowserWindow.fromWebContents(event.sender);

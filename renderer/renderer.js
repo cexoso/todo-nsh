@@ -62,6 +62,8 @@ let pendingText = null;
 let saveChain = Promise.resolve();
 let previewSourceMap = new Map();
 let confirmResolver = null;
+let titleInput = null;
+let renaming = false;
 
 const FRONTMATTER_RE = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
 
@@ -210,6 +212,7 @@ async function flushDraft() {
 
 // 目录内文件发生外部增删改时刷新列表与当前详情
 async function handleDataChanged() {
+  if (renaming) return;
   const previous = state.selected ? state.selected.relPath : null;
   await loadList();
 
@@ -383,6 +386,67 @@ async function finishEdit() {
   state.mode = 'preview';
   setSaveStatus('');
   renderDetail();
+}
+
+function startRename() {
+  if (!state.selected || titleInput) return;
+  const original = state.selected.title;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'title-input';
+  input.value = original;
+  input.setAttribute('aria-label', '重命名待办');
+  els.title.textContent = '';
+  els.title.appendChild(input);
+  titleInput = input;
+  input.focus();
+  input.select();
+
+  let settled = false;
+  const finish = async (commit) => {
+    if (settled) return;
+    settled = true;
+    const next = input.value.trim();
+    input.remove();
+    titleInput = null;
+    els.title.textContent = state.selected ? state.selected.title : '';
+    if (!commit || !state.selected || next === original) return;
+    await commitRename(next);
+  };
+
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      finish(true);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      finish(false);
+    }
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+
+async function commitRename(newName) {
+  if (!state.selected || renaming) return;
+  const oldRelPath = state.selected.relPath;
+  renaming = true;
+  try {
+    await flushDraft();
+    const updated = unwrap(await api.renameTodo(oldRelPath, newName));
+    state.selected = Object.assign({}, state.selected, updated);
+    await loadList();
+    const current = state.items.find((item) => item.relPath === updated.relPath);
+    if (current) state.selected = current;
+    els.title.textContent = state.selected.title;
+    renderList();
+    toast('已重命名');
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    renaming = false;
+  }
 }
 
 async function quickCreate() {
@@ -668,6 +732,7 @@ els.tabs.forEach((tab) => {
   tab.addEventListener('click', () => switchView(tab.dataset.view));
 });
 
+els.title.addEventListener('dblclick', startRename);
 els.toggleMode.addEventListener('click', () => {
   if (state.mode === 'edit') {
     finishEdit();
@@ -683,7 +748,7 @@ els.preview.addEventListener('dblclick', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape') return;
+  if (event.key !== 'Escape' || titleInput) return;
   if (confirmResolver) {
     event.preventDefault();
     closeConfirm(false);

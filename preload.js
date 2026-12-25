@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('todoApi', {
   completeTodo: (relPath) => call('todo:complete', relPath),
   redoTodo: (relPath) => call('todo:redo', relPath),
   deleteTodo: (relPath) => call('todo:delete', relPath),
+  renameTodo: (relPath, newName) => call('todo:rename', relPath, newName),
   syncData: () => call('sync:run'),
   syncInfo: () => call('sync:info'),
   onSyncProgress: (listener) => {

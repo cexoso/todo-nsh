@@ -367,3 +367,51 @@ test('重做：复制后保留优先级', () => {
     assert.equal(copy.priority, 4);
   });
 });
+
+test('重命名：修改文件名并保留内容、优先级与状态', () => {
+  withTempStorage((storage, dir) => {
+    const created = storage.createTodo('# 旧名称\n正文');
+    storage.setPriority(created.relPath, 5);
+    const renamed = storage.renameTodo(created.relPath, '新名称');
+
+    assert.equal(renamed.relPath, 'todo/新名称.md');
+    assert.equal(renamed.title, '新名称');
+    assert.equal(renamed.priority, 5);
+    assert.equal(renamed.status, 'todo');
+    assert.equal(fs.existsSync(path.join(dir, created.relPath)), false);
+    assert.equal(
+      fs.readFileSync(path.join(dir, renamed.relPath), 'utf8'),
+      '---\npriority: 5\n---\n# 旧名称\n正文'
+    );
+    assert.deepEqual(storage.listTodos().map((item) => item.title), ['新名称']);
+  });
+});
+
+test('重命名：同名追加 -1，拒绝空名称并清理非法字符', () => {
+  withTempStorage((storage) => {
+    const first = storage.createTodo('任务');
+    storage.createTodo('目标');
+    const renamed = storage.renameTodo(first.relPath, '目标');
+
+    assert.equal(renamed.relPath, 'todo/目标-1.md');
+    assert.throws(() => storage.renameTodo(renamed.relPath, '   '), /名称不能为空/);
+    const cleaned = storage.renameTodo(renamed.relPath, 'a/b:c 任务');
+    assert.equal(cleaned.relPath, 'todo/abc-任务.md');
+  });
+});
+
+test('重命名：相同名称不产生新文件，已完成任务保留日期', () => {
+  withTempStorage((storage) => {
+    const done = storage.completeTodo(storage.createTodo('归档任务').relPath, '2026-12-16');
+    const same = storage.renameTodo(done.relPath, '归档任务');
+    assert.equal(same.relPath, done.relPath);
+    assert.equal(same.status, 'done');
+    assert.equal(same.date, '2026-12-16');
+
+    const renamed = storage.renameTodo(done.relPath, '新归档名');
+    assert.equal(renamed.relPath, 'done/2026-12-16/新归档名.md');
+    assert.equal(renamed.status, 'done');
+    assert.equal(renamed.date, '2026-12-16');
+    assert.equal(storage.listDone().length, 1);
+  });
+});
