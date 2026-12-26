@@ -17,7 +17,7 @@
             <h1>待办</h1>
             <div class="header-actions">
               <button id="focus-btn" type="button" title="开始 25 分钟专注">专注</button>
-              <button id="sync-btn" class="sync-button" type="button" title="与 Git 服务器同步">同步</button>
+              <button id="sync-btn" class="sync-button" type="button" title="与 Gitee 服务器同步">同步</button>
             </div>
           </div>
           <div class="quick-add">
@@ -86,6 +86,15 @@
       </main>
     </div>
 
+    <button id="config-btn" class="floating-settings" type="button" title="Gitee 同步设置" aria-label="设置">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M19.14 12.94a7.43 7.43 0 0 0 .05-.94 7.43 7.43 0 0 0-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.3 7.3 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.58.23-1.12.54-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.43 7.43 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .6.22l2.39-.96c.5.4 1.04.71 1.62.94l.36 2.54a.5.5 0 0 0 .5.42h3.84a.5.5 0 0 0 .5-.42l.36-2.54c.58-.23 1.12-.54 1.62-.94l2.39.96a.5.5 0 0 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"
+        />
+      </svg>
+    </button>
+
     <div id="sync-modal" class="modal hidden">
       <div class="modal-card">
         <h3 id="sync-modal-title">正在同步</h3>
@@ -94,6 +103,35 @@
         <pre id="sync-modal-cmd" class="hidden"></pre>
         <div id="sync-modal-actions" class="modal-actions hidden">
           <button id="sync-modal-close" type="button" class="primary">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="config-modal" class="modal hidden">
+      <div class="modal-card">
+        <h3>Gitee 同步设置</h3>
+        <p>通过 Gitee API 同步，无需安装本地 Git。认证信息仅保存在本机，不会写入 data 目录。</p>
+        <div class="config-form">
+          <label>
+            <span>Git remote 地址</span>
+            <input id="cfg-remote" type="text" placeholder="https://gitee.com/your-name/repo.git 或 git@gitee.com:your-name/repo.git" autocomplete="off" spellcheck="false" />
+          </label>
+          <label>
+            <span>分支</span>
+            <input id="cfg-branch" type="text" placeholder="默认 master" autocomplete="off" spellcheck="false" />
+          </label>
+          <label>
+            <span>仓库内目录（可选）</span>
+            <input id="cfg-remote-path" type="text" placeholder="留空表示仓库根目录" autocomplete="off" spellcheck="false" />
+          </label>
+          <label>
+            <span>私人令牌（access_token）</span>
+            <input id="cfg-token" type="password" placeholder="需要仓库读写权限" autocomplete="off" spellcheck="false" />
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button id="config-cancel" type="button">取消</button>
+          <button id="config-save" type="button" class="primary">保存设置</button>
         </div>
       </div>
     </div>

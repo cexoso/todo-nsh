@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('todoApi', {
   renameTodo: (relPath, newName) => call('todo:rename', relPath, newName),
   syncData: () => call('sync:run'),
   syncInfo: () => call('sync:info'),
+  getSyncConfig: () => call('sync:config:get'),
+  saveSyncConfig: (config) => call('sync:config:save', config),
   onSyncProgress: (listener) => {
     const subscription = (_event, progress) => listener(progress);
     ipcRenderer.on('sync:progress', subscription);

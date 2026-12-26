@@ -5,9 +5,21 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const { createStorage, migrateLegacyData } = require('../lib/storage');
-const { inspect, sync } = require('../lib/sync');
+const {
+  blobSha,
+  scanLocal,
+  planSync,
+  loadConfig,
+  saveConfig,
+  editableConfig,
+  inspect,
+  sync,
+  parseGiteeRemote,
+  resolveGiteeConfig,
+  mergeTexts,
+} = require('../lib/sync');
+const { encrypt, decrypt, loadEncrypted, saveEncrypted } = require('../lib/secure-config');
 const { watchDirectories } = require('../lib/watcher');
 const { parsePriority, stripFrontmatter } = require('../lib/markdown');
 
@@ -213,39 +225,190 @@ test('迁移：data/ 已存在时合并且不覆盖同名文件', () => {
   }
 });
 
-test('同步检测：非 Git 目录返回 no-repo', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-list-sync-'));
+test('Gitee 同步：blobSha 与 Git blob 哈希一致', () => {
+  assert.equal(blobSha('hello\n'), 'ce013625030ba8dba906f756967f9e9ca394464a');
+});
+
+test('Gitee 同步：配置读写与公开配置脱敏', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-list-cfg-'));
   try {
-    const res = await inspect(dir);
-    assert.equal(res.state, 'no-repo');
+    const cfgPath = path.join(dir, 'sync-config.enc');
+    assert.equal(loadConfig(cfgPath), null);
+    assert.equal(inspect(null).state, 'unconfigured');
+
+    const remote = 'https://gitee.com/alice/todo-data.git';
+    const saved = saveConfig(cfgPath, {
+      remote,
+      branch: '',
+      remotePath: '/data/',
+      access_token: 'secret-token',
+    });
+    assert.equal(saved.hasToken, true);
+    assert.equal(saved.access_token, undefined);
+    assert.equal(saved.remote, remote);
+    assert.equal(saved.branch, 'master');
+    assert.equal(saved.remotePath, 'data');
+
+    const loaded = loadConfig(cfgPath);
+    assert.equal(loaded.access_token, 'secret-token');
+    assert.equal(inspect(loaded).state, 'ready');
+    assert.deepEqual(resolveGiteeConfig(loaded), {
+      remote,
+      branch: 'master',
+      remotePath: 'data',
+      access_token: 'secret-token',
+      owner: 'alice',
+      repo: 'todo-data',
+    });
+    assert.throws(
+      () => saveConfig(cfgPath, { remote: 'https://github.com/alice/todo.git', access_token: 'x' }),
+      /有效的 Gitee git remote 地址/
+    );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('同步检测：已配置远程仓库的仓库返回 ready', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-list-sync-'));
+test('Gitee 同步：仅支持私人令牌，保存后可回显', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-list-auth-'));
   try {
-    execFileSync('git', ['init'], { cwd: dir, stdio: 'ignore' });
-    execFileSync('git', ['remote', 'add', 'origin', 'https://example.com/test.git'], {
-      cwd: dir,
-      stdio: 'ignore',
+    const cfgPath = path.join(dir, 'sync-config.enc');
+    const remote = 'https://gitee.com/alice/todo-data.git';
+    assert.throws(() => saveConfig(cfgPath, { remote }), /私人令牌/);
+
+    const saved = saveConfig(cfgPath, { remote, access_token: 'secret-token' });
+    assert.equal(saved.hasToken, true);
+    assert.equal(saved.access_token, undefined);
+
+    const loaded = loadConfig(cfgPath);
+    assert.equal(inspect(loaded).state, 'ready');
+    const editable = editableConfig(loaded);
+    assert.equal(editable.configured, true);
+    assert.equal(editable.access_token, 'secret-token');
+    assert.equal(editable.authMode, undefined);
+
+    const tokenConfig = resolveGiteeConfig({
+      remote: 'https://alice:url-token@gitee.com/alice/todo-data.git',
+    });
+    assert.equal(tokenConfig.access_token, 'url-token');
+    assert.equal(tokenConfig.owner, 'alice');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Gitee 同步：冲突文件自动合并，保留双方内容', () => {
+  assert.equal(mergeTexts('# 任务\n正文', '# 任务\n正文'), '# 任务\n正文');
+
+  const localOnly = mergeTexts('# 任务\n本地新增行', '# 任务\n');
+  assert.ok(localOnly.includes('本地新增行'));
+  assert.ok(localOnly.includes('# 任务'));
+
+  const remoteOnly = mergeTexts('# 任务\n', '# 任务\n远端新增行');
+  assert.ok(remoteOnly.includes('远端新增行'));
+
+  const both = mergeTexts('# 任务\n本地改动', '# 任务\n远端改动');
+  assert.ok(both.includes('本地改动'), '合并结果应保留本地内容');
+  assert.ok(both.includes('远端改动'), '合并结果应保留远端内容');
+
+  const superset = mergeTexts('# 任务\n正文\n更多内容', '# 任务\n正文');
+  assert.equal(superset, '# 任务\n正文\n更多内容', '本地为超集时应直接采用本地内容');
+});
+
+test('Gitee 同步：解析 Gitee 远程地址（含令牌与 SSH 形式）', () => {
+  assert.deepEqual(parseGiteeRemote('https://gitee.com/alice/todo-data.git'), {
+    owner: 'alice',
+    repo: 'todo-data',
+    access_token: '',
+  });
+  assert.deepEqual(parseGiteeRemote('https://alice:my-token@gitee.com/alice/todo-data.git'), {
+    owner: 'alice',
+    repo: 'todo-data',
+    access_token: 'my-token',
+  });
+  assert.deepEqual(parseGiteeRemote('git@gitee.com:bob/notes.git'), {
+    owner: 'bob',
+    repo: 'notes',
+    access_token: '',
+  });
+  assert.deepEqual(parseGiteeRemote('https://github.com/alice/todo.git'), {});
+});
+
+test('Gitee 同步：配置文件使用强口令加密保存且可检出篡改', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-list-secure-'));
+  try {
+    const configPath = path.join(dir, 'sync-config.enc');
+    const secret = 'super-secret-token-123456';
+    assert.equal(loadEncrypted(configPath), null);
+
+    const first = encrypt(JSON.stringify({ access_token: secret }));
+    const second = encrypt(JSON.stringify({ access_token: secret }));
+    assert.notEqual(first, second, '每次加密应使用随机 IV');
+    assert.equal(JSON.parse(decrypt(first)).access_token, secret);
+
+    saveEncrypted(configPath, { remote: 'https://gitee.com/alice/todo-data.git', access_token: secret });
+    const raw = fs.readFileSync(configPath, 'utf8');
+    assert.equal(raw.includes(secret), false, '配置文件中不应出现明文令牌');
+    assert.equal(raw.includes('gitee.com'), false, '配置文件中不应出现明文地址');
+    assert.deepEqual(loadEncrypted(configPath), {
+      remote: 'https://gitee.com/alice/todo-data.git',
+      access_token: secret,
     });
 
-    const res = await inspect(dir);
-    assert.equal(res.state, 'ready');
-    assert.deepEqual(res.remotes, ['origin']);
+    const buf = Buffer.from(raw, 'base64');
+    buf[buf.length - 1] ^= 1;
+    fs.writeFileSync(configPath, buf.toString('base64'));
+    assert.equal(loadEncrypted(configPath), null, '篡改后的配置文件应无法解密');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('同步进度：未配置仓库时报告检查步骤失败', async () => {
+test('Gitee 同步：按基线生成下载、上传、删除与冲突动作', () => {
+  const a = blobSha('a');
+  const a2 = blobSha('a2');
+  const b = blobSha('b');
+  const b2 = blobSha('b2');
+  const c = blobSha('c');
+  const d = blobSha('d');
+  const actions = planSync(
+    {
+      'same.md': a,
+      'local-changed.md': a2,
+      'local-new.md': b,
+      'deleted-on-remote.md': b,
+    },
+    {
+      'same.md': a,
+      'local-changed.md': a,
+      'remote-new.md': c,
+      'deleted-locally.md': d,
+    },
+    {
+      'local-changed.md': a,
+      'deleted-on-remote.md': b,
+      'deleted-locally.md': d,
+    }
+  );
+  assert.deepEqual(actions, [
+    { type: 'deleteRemote', path: 'deleted-locally.md', remoteSha: d },
+    { type: 'deleteLocal', path: 'deleted-on-remote.md' },
+    { type: 'upload', path: 'local-changed.md', remoteSha: a },
+    { type: 'upload', path: 'local-new.md', remoteSha: null },
+    { type: 'download', path: 'remote-new.md', remoteSha: c },
+  ]);
+
+  assert.deepEqual(planSync({ 'x.md': a2 }, { 'x.md': b2 }, { 'x.md': a }), [
+    { type: 'conflict', path: 'x.md', remoteSha: b2 },
+  ]);
+});
+
+test('Gitee 同步：未配置时返回 unconfigured 并报告检查失败', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-list-sync-'));
   try {
     const events = [];
-    const res = await sync(dir, (progress) => events.push(progress));
-    assert.equal(res.state, 'no-repo');
+    const res = await sync(dir, null, (progress) => events.push(progress), path.join(dir, 'state.json'));
+    assert.equal(res.state, 'unconfigured');
     assert.deepEqual(events.map((event) => [event.key, event.status]), [
       ['check', 'running'],
       ['check', 'failed'],
@@ -255,41 +418,18 @@ test('同步进度：未配置仓库时报告检查步骤失败', async () => {
   }
 });
 
-test('同步进度：成功同步依次报告五个步骤', async () => {
-  const remoteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-list-remote-'));
-  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-list-sync-'));
+test('Gitee 同步：扫描本地文件忽略 .git 并保留子目录', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-list-scan-'));
   try {
-    execFileSync('git', ['init', '--bare'], { cwd: remoteDir, stdio: 'ignore' });
-    execFileSync('git', ['init'], { cwd: workDir, stdio: 'ignore' });
-    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: workDir });
-    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: workDir });
-    fs.writeFileSync(path.join(workDir, 'a.md'), '# a');
-    execFileSync('git', ['add', '-A'], { cwd: workDir });
-    execFileSync('git', ['commit', '-m', 'init'], { cwd: workDir, stdio: 'ignore' });
-    execFileSync('git', ['remote', 'add', 'origin', remoteDir], { cwd: workDir });
-    execFileSync('git', ['push', '-u', 'origin', 'HEAD'], { cwd: workDir, stdio: 'ignore' });
-
-    // 制造未暂存的已跟踪文件改动，复现 pull --rebase 的报错场景
-    fs.appendFileSync(path.join(workDir, 'a.md'), '\n- 本地改动');
-    const events = [];
-    const res = await sync(workDir, (progress) => events.push(progress));
-
-    assert.equal(res.state, 'ok');
-    assert.deepEqual(events.map((event) => [event.key, event.status]), [
-      ['check', 'running'],
-      ['check', 'done'],
-      ['add', 'running'],
-      ['add', 'done'],
-      ['commit', 'running'],
-      ['commit', 'done'],
-      ['pull', 'running'],
-      ['pull', 'done'],
-      ['push', 'running'],
-      ['push', 'done'],
-    ]);
+    fs.mkdirSync(path.join(dir, '.git'));
+    fs.mkdirSync(path.join(dir, 'todo'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.git', 'HEAD'), 'ref: refs/heads/master');
+    fs.writeFileSync(path.join(dir, 'todo', '任务.md'), '# 任务');
+    const files = scanLocal(dir);
+    assert.deepEqual(Array.from(files.keys()), ['todo/任务.md']);
+    assert.equal(files.get('todo/任务.md'), '# 任务');
   } finally {
-    fs.rmSync(remoteDir, { recursive: true, force: true });
-    fs.rmSync(workDir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

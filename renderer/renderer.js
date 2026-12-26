@@ -19,6 +19,14 @@ const els = {
   redo: $('#redo-btn'),
   remove: $('#delete-btn'),
   sync: $('#sync-btn'),
+  configBtn: $('#config-btn'),
+  configModal: $('#config-modal'),
+  configRemote: $('#cfg-remote'),
+  configBranch: $('#cfg-branch'),
+  configRemotePath: $('#cfg-remote-path'),
+  configToken: $('#cfg-token'),
+  configCancel: $('#config-cancel'),
+  configSave: $('#config-save'),
   focusBtn: $('#focus-btn'),
   focusOverlay: $('#focus-overlay'),
   focusTimer: $('#focus-timer'),
@@ -38,11 +46,11 @@ const els = {
 };
 
 const SYNC_STEPS = [
-  { key: 'check', label: '检查 Git 仓库配置' },
-  { key: 'add', label: '暂存 data 目录文件' },
-  { key: 'commit', label: '提交本地更改' },
-  { key: 'pull', label: '拉取服务器更改' },
-  { key: 'push', label: '推送到服务器' },
+  { key: 'check', label: '校验 Gitee 配置与仓库' },
+  { key: 'download', label: '下载服务器更新' },
+  { key: 'merge', label: '自动合并冲突文件' },
+  { key: 'upload', label: '上传本地变更' },
+  { key: 'finish', label: '完成同步' },
 ];
 
 const state = {
@@ -622,8 +630,54 @@ function hideSyncModal() {
   els.syncModal.classList.add('hidden');
 }
 
+async function openConfigModal() {
+  try {
+    const cfg = unwrap(await api.getSyncConfig());
+    els.configRemote.value = (cfg && cfg.remote) || '';
+    els.configBranch.value = (cfg && cfg.branch) || '';
+    els.configRemotePath.value = (cfg && cfg.remotePath) || '';
+    els.configToken.value = (cfg && cfg.access_token) || '';
+  } catch (err) {
+    toast(err.message, true);
+  }
+  els.configModal.classList.remove('hidden');
+  els.configRemote.focus();
+}
+
+function hideConfigModal() {
+  els.configModal.classList.add('hidden');
+}
+
+async function saveConfigSettings() {
+  try {
+    unwrap(
+      await api.saveSyncConfig({
+        remote: els.configRemote.value,
+        branch: els.configBranch.value,
+        remotePath: els.configRemotePath.value,
+        access_token: els.configToken.value,
+      })
+    );
+    hideConfigModal();
+    toast('Gitee 同步设置已保存');
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
 async function runSync() {
   await flushDraft();
+  try {
+    const cfg = unwrap(await api.getSyncConfig());
+    if (!cfg || !cfg.configured) {
+      await openConfigModal();
+      return;
+    }
+  } catch (err) {
+    toast(err.message, true);
+    return;
+  }
+
   state.syncStatuses = {};
   renderSyncSteps();
   showSyncModal('正在同步', '', '', false);
@@ -632,23 +686,23 @@ async function runSync() {
   const unsubscribe = api.onSyncProgress(setSyncStep);
   try {
     const result = unwrap(await api.syncData());
-    const dir = result.dataDir || 'data';
     if (result.state === 'ok') {
-      showSyncModal('同步完成', 'data 目录已与服务器同步。', '', true);
-    } else if (result.state === 'no-git') {
-      showSyncModal('未找到 Git', '同步依赖 Git，请先安装 Git 后重试。', '', true);
-    } else if (result.state === 'no-repo') {
+      const parts = [
+        `下载 ${result.downloaded} 个`,
+        `上传 ${result.uploaded} 个`,
+        `自动合并 ${result.merged} 个`,
+      ];
+      if (result.deletedLocal) parts.push(`删除本地 ${result.deletedLocal} 个`);
+      if (result.deletedRemote) parts.push(`删除远端 ${result.deletedRemote} 个`);
+      if (result.conflicts.length) {
+        parts.push(`已合并冲突文件：${result.conflicts.join('、')}`);
+      }
+      showSyncModal('同步完成', parts.join('；'), '', true);
+    } else if (result.state === 'unconfigured') {
       showSyncModal(
-        '尚未配置 Git 仓库',
-        'data 目录还没有关联 Git 仓库。请手动执行以下命令后重试，程序不会自动初始化：',
-        `cd "${dir}"\ngit init\ngit remote add origin <服务器仓库地址>`,
-        true
-      );
-    } else if (result.state === 'no-remote') {
-      showSyncModal(
-        '尚未配置远程仓库',
-        '本地仓库已存在，但还没有指向服务器的远程地址。请手动添加：',
-        `cd "${dir}"\ngit remote add origin <服务器仓库地址>`,
+        '同步信息不完整',
+        '配置文件中的 Gitee 仓库地址或私人令牌不完整，请点击「设置」重新配置。',
+        '',
         true
       );
     } else if (result.state === 'error') {
@@ -754,6 +808,11 @@ document.addEventListener('keydown', (event) => {
     closeConfirm(false);
     return;
   }
+  if (!els.configModal.classList.contains('hidden')) {
+    event.preventDefault();
+    hideConfigModal();
+    return;
+  }
   if (state.mode !== 'edit') return;
   if (
     !els.syncModal.classList.contains('hidden') ||
@@ -775,6 +834,12 @@ els.priority.addEventListener('change', changePriority);
 els.editor.addEventListener('input', scheduleSave);
 els.sync.addEventListener('click', runSync);
 els.syncModalClose.addEventListener('click', hideSyncModal);
+els.configBtn.addEventListener('click', openConfigModal);
+els.configCancel.addEventListener('click', hideConfigModal);
+els.configSave.addEventListener('click', saveConfigSettings);
+els.configModal.addEventListener('click', (event) => {
+  if (event.target === els.configModal) hideConfigModal();
+});
 els.focusBtn.addEventListener('click', startFocus);
 els.focusStop.addEventListener('click', () => stopFocus(false));
 

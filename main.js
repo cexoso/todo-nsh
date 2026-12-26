@@ -3,7 +3,7 @@
 const path = require('path');
 const { app, BrowserWindow, ipcMain, Menu } = require('electron');
 const { createStorage, migrateLegacyData } = require('./lib/storage');
-const gitSync = require('./lib/sync');
+const sync = require('./lib/sync');
 const { watchDirectories } = require('./lib/watcher');
 
 // 开发时放在项目目录，打包后放在 exe 同级目录（asar 内部只读）
@@ -34,18 +34,37 @@ handle('todo:complete', (relPath) => storage.completeTodo(relPath));
 handle('todo:redo', (relPath) => storage.redoTodo(relPath));
 handle('todo:delete', (relPath) => storage.deleteTodo(relPath));
 handle('todo:rename', (relPath, newName) => storage.renameTodo(relPath, newName));
+const syncConfigPath = path.join(app.getPath('userData'), 'sync-config.enc');
+const syncStatePath = path.join(app.getPath('userData'), 'sync-state.json');
+
+handle('sync:config:get', () => sync.editableConfig(sync.loadConfig(syncConfigPath)));
+handle('sync:config:save', (input) => {
+  const existing = sync.loadConfig(syncConfigPath) || {};
+  return sync.saveConfig(
+    syncConfigPath,
+    Object.assign({}, input, {
+      access_token: input.access_token || existing.access_token || '',
+    })
+  );
+});
 ipcMain.handle('sync:run', async (event) => {
   try {
     const win = BrowserWindow.fromWebContents(event.sender);
-    const data = await gitSync.sync(dataDir, (progress) => {
-      if (win && !win.isDestroyed()) win.webContents.send('sync:progress', progress);
-    });
+    const config = sync.loadConfig(syncConfigPath);
+    const data = await sync.sync(
+      dataDir,
+      config,
+      (progress) => {
+        if (win && !win.isDestroyed()) win.webContents.send('sync:progress', progress);
+      },
+      syncStatePath
+    );
     return { ok: true, data };
   } catch (err) {
     return { ok: false, error: err && err.message ? err.message : String(err) };
   }
 });
-handle('sync:info', () => gitSync.inspect(dataDir));
+handle('sync:info', () => sync.inspect(sync.loadConfig(syncConfigPath)));
 
 // 外部增删改 Markdown 文件后，通知界面刷新
 watchDirectories([path.join(dataDir, 'todo'), path.join(dataDir, 'done')], () => {
