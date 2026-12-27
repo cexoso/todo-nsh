@@ -41,7 +41,11 @@ const els = {
   configSave: $('#config-save'),
   focusBtn: $('#focus-btn'),
   focusOverlay: $('#focus-overlay'),
+  focusCard: document.querySelector('.focus-card'),
   focusTimer: $('#focus-timer'),
+  focusTitle: $('#focus-title'),
+  focusContent: $('#focus-content'),
+  focusTaskBtn: $('#focus-task-btn'),
   focusStop: $('#focus-stop-btn'),
   syncModal: $('#sync-modal'),
   syncModalTitle: $('#sync-modal-title'),
@@ -556,6 +560,8 @@ async function confirmPrint() {
   const deviceName = els.printPrinter.value || '';
   const duplex = els.printDuplex.value || 'simplex';
   const copies = Math.max(1, Math.min(99, Number(els.printCopies.value) || 1));
+  const title = state.selected ? state.selected.title : '';
+  const markdown = state.content || '';
   closePrintModal();
   if (printing) return;
   printing = true;
@@ -566,7 +572,9 @@ async function confirmPrint() {
     requestAnimationFrame(() => setTimeout(resolve, 80))
   );
   try {
-    const result = unwrap(await api.printDetail({ deviceName, copies, duplex }));
+    const result = unwrap(
+      await api.printDetail({ deviceName, copies, duplex, title, markdown })
+    );
     const reason = (result && result.failureReason) || '';
     if (result && result.success === false && reason && !/cancel|取消/i.test(reason)) {
       toast(`打印失败：${reason}`, true);
@@ -590,15 +598,8 @@ async function openDataDir() {
   }
 }
 
-let dragDepth = 0;
-
-function hasFiles(event) {
-  const types = event.dataTransfer && event.dataTransfer.types;
-  return Boolean(types && Array.from(types).includes('Files'));
-}
-
-async function importDroppedFiles(files) {
-  const list = Array.from(files || []).filter((file) => /\.(md|txt)$/i.test(file.name));
+async function importDroppedPaths(paths) {
+  const list = Array.isArray(paths) ? paths.filter((p) => /\.(md|txt)$/i.test(p)) : [];
   if (!list.length) {
     toast('仅支持拖入 .md 或 .txt 文件', true);
     return;
@@ -606,14 +607,14 @@ async function importDroppedFiles(files) {
   await flushDraft();
   let added = 0;
   let lastItem = null;
-  for (const file of list) {
+  for (const filePath of list) {
     try {
-      const content = await file.text();
-      const created = unwrap(await api.importTodo(file.name, content));
+      const file = unwrap(await api.readDroppedFile(filePath));
+      const created = unwrap(await api.importTodo(file.name, file.content));
       lastItem = created;
       added += 1;
     } catch (err) {
-      toast(`${file.name} 导入失败：${err.message}`, true);
+      toast(`${filePath} 导入失败：${err.message}`, true);
     }
   }
   if (!added) return;
@@ -909,10 +910,16 @@ function tickFocus() {
   els.focusTimer.textContent = formatCountdown(remaining);
 }
 
-function startFocus() {
+function startFocus(options) {
   if (focusInterval) return;
+  const opts = options || {};
   focusEndAt = Date.now() + FOCUS_SECONDS * 1000;
   els.focusTimer.textContent = formatCountdown(FOCUS_SECONDS);
+  els.focusTitle.textContent = opts.title || '';
+  els.focusTitle.classList.toggle('hidden', !opts.title);
+  els.focusContent.innerHTML = opts.html || '';
+  els.focusContent.classList.toggle('hidden', !opts.html);
+  els.focusCard.classList.toggle('has-content', Boolean(opts.html));
   els.focusBtn.classList.add('hidden');
   els.focusOverlay.classList.remove('hidden');
   focusInterval = setInterval(tickFocus, 250);
@@ -922,8 +929,24 @@ function stopFocus(completed) {
   clearInterval(focusInterval);
   focusInterval = null;
   els.focusOverlay.classList.add('hidden');
+  els.focusContent.innerHTML = '';
+  els.focusContent.classList.add('hidden');
+  els.focusCard.classList.remove('has-content');
+  els.focusTitle.textContent = '';
+  els.focusTitle.classList.add('hidden');
   els.focusBtn.classList.remove('hidden');
   if (completed) toast('专注完成');
+}
+
+function startTaskFocus() {
+  if (!state.selected) {
+    toast('请先选择一个待办', true);
+    return;
+  }
+  if (state.mode === 'edit') return;
+  const res = api.renderMarkdown(state.content);
+  const html = res && res.ok ? res.html : `<pre>${state.content}</pre>`;
+  startFocus({ title: state.selected.title, html });
 }
 
 els.quickInput.addEventListener('keydown', (event) => {
@@ -988,28 +1011,15 @@ els.printConfirm.addEventListener('click', confirmPrint);
 els.printCancel.addEventListener('click', closePrintModal);
 els.openDataBtn.addEventListener('click', openDataDir);
 
-document.addEventListener('dragenter', (event) => {
-  if (!hasFiles(event)) return;
-  event.preventDefault();
-  dragDepth += 1;
-  els.dropOverlay.classList.remove('hidden');
-});
-document.addEventListener('dragover', (event) => {
-  if (!hasFiles(event)) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
-});
-document.addEventListener('dragleave', (event) => {
-  if (!hasFiles(event)) return;
-  dragDepth = Math.max(0, dragDepth - 1);
-  if (!dragDepth) els.dropOverlay.classList.add('hidden');
-});
-document.addEventListener('drop', (event) => {
-  if (!hasFiles(event)) return;
-  event.preventDefault();
-  dragDepth = 0;
+// Tauri 在 Windows WebView2 下通过原生事件传递拖入的文件路径
+document.addEventListener('dragover', (event) => event.preventDefault());
+document.addEventListener('drop', (event) => event.preventDefault());
+api.onDragEvent('tauri://drag-enter', () => els.dropOverlay.classList.remove('hidden'));
+api.onDragEvent('tauri://drag-over', () => els.dropOverlay.classList.remove('hidden'));
+api.onDragEvent('tauri://drag-leave', () => els.dropOverlay.classList.add('hidden'));
+api.onDragEvent('tauri://drag-drop', (payload) => {
   els.dropOverlay.classList.add('hidden');
-  importDroppedFiles(event.dataTransfer.files);
+  importDroppedPaths(payload && payload.paths);
 });
 els.priority.addEventListener('change', changePriority);
 els.editor.addEventListener('input', scheduleSave);
@@ -1022,9 +1032,15 @@ els.configModal.addEventListener('click', (event) => {
   if (event.target === els.configModal) hideConfigModal();
 });
 els.focusBtn.addEventListener('click', startFocus);
+els.focusTaskBtn.addEventListener('click', startTaskFocus);
 els.focusStop.addEventListener('click', () => stopFocus(false));
 
 api.onDataChanged(handleDataChanged);
 
 updateTabs();
-loadList();
+loadList().finally(() => {
+  // 通知主窗口首次渲染已完成，可以显示界面
+  if (window.__TAURI__ && window.__TAURI__.event && window.__TAURI__.event.emit) {
+    window.__TAURI__.event.emit('ui-ready');
+  }
+});

@@ -2,10 +2,6 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:;"
-    />
     <title>待办</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -69,6 +65,7 @@
               </label>
               <button id="toggle-mode-btn" type="button" title="双击预览内容可直接编辑">编辑</button>
               <button id="print-btn" type="button" title="打印当前待办详情">打印</button>
+              <button id="focus-task-btn" type="button" title="专注完成该任务">专注</button>
               <button id="redo-btn" type="button" class="primary-soft hidden">重做</button>
               <button id="delete-btn" type="button" class="danger">删除</button>
             </div>
@@ -203,12 +200,16 @@
       <div class="focus-card">
         <div class="focus-badge">专注中</div>
         <div id="focus-timer" class="focus-timer">25:00</div>
+        <div id="focus-title" class="focus-title hidden"></div>
+        <div id="focus-content" class="focus-content markdown-body hidden"></div>
         <p class="focus-tip">保持专注，25 分钟后自动结束</p>
         <button id="focus-stop-btn" type="button" class="focus-stop">停止专注</button>
       </div>
     </div>
 
     <div id="toast" class="toast"></div>
+    <script src="vendor/marked.umd.js"></script>
+    <script src="tauri-shim.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>

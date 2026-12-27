@@ -1,8 +1,10 @@
-# 用户数据（待办 Markdown 文件，由应用内独立的 Git 仓库同步）
+# 用户数据（待办 Markdown 文件，通过 Gitee API 同步）
 data/
 
-# 依赖
+# 依赖与构建产物
 node_modules/
+src-tauri/target/
+src-tauri/gen/
 
 # 打包产物
 dist/
