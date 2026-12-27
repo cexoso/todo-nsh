@@ -555,3 +555,31 @@ test('重命名：相同名称不产生新文件，已完成任务保留日期',
     assert.equal(storage.listDone().length, 1);
   });
 });
+
+test('导入：md 文件保持原文与优先级，文件名取原文件名', () => {
+  withTempStorage((storage) => {
+    const content = '---\npriority: 5\n---\n# 周报\n\n- 完成 A\n- 完成 B\n';
+    const created = storage.importTodo('周报.md', content);
+    assert.equal(created.relPath, 'todo/周报.md');
+    assert.equal(created.priority, 5);
+    assert.equal(storage.readTodo('todo/周报.md'), content);
+
+    const dup = storage.importTodo('周报.md', '# 另一个周报');
+    assert.equal(dup.relPath, 'todo/周报-1.md');
+  });
+});
+
+test('导入：txt 自动转为 md 并写入文件名标题', () => {
+  withTempStorage((storage) => {
+    const created = storage.importTodo('购物清单.txt', '牛奶\r\n鸡蛋\r\n');
+    assert.equal(created.relPath, 'todo/购物清单.md');
+    assert.equal(storage.readTodo('todo/购物清单.md'), '# 购物清单\n\n牛奶\n鸡蛋\n');
+
+    const withHeading = storage.importTodo('笔记.txt', '## 小标题\n正文');
+    const body = storage.readTodo(withHeading.relPath);
+    assert.ok(body.startsWith('# 小标题\n'), body);
+
+    assert.throws(() => storage.importTodo('a.pdf', 'x'), /仅支持导入 \.md 或 \.txt/);
+    assert.throws(() => storage.importTodo('空的.txt', '   \n'), /文件内容为空/);
+  });
+});

@@ -15,9 +15,21 @@ const els = {
   preview: $('#preview'),
   editor: $('#editor'),
   toggleMode: $('#toggle-mode-btn'),
+  printBtn: $('#print-btn'),
   priority: $('#priority-select'),
   redo: $('#redo-btn'),
   remove: $('#delete-btn'),
+  openDataBtn: $('#open-data-btn'),
+  dropOverlay: $('#drop-overlay'),
+  printLoading: $('#print-loading'),
+  printModal: $('#print-modal'),
+  printModalTitle: $('#print-modal-title'),
+  printPreview: $('#print-preview'),
+  printPrinter: $('#print-printer'),
+  printDuplex: $('#print-duplex'),
+  printCopies: $('#print-copies'),
+  printCancel: $('#print-cancel'),
+  printConfirm: $('#print-confirm'),
   sync: $('#sync-btn'),
   configBtn: $('#config-btn'),
   configModal: $('#config-modal'),
@@ -481,6 +493,142 @@ async function quickCreate() {
   }
 }
 
+let printing = false;
+
+async function loadPrinters() {
+  els.printPrinter.innerHTML = '';
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = '正在获取打印机…';
+  els.printPrinter.appendChild(placeholder);
+  els.printConfirm.disabled = true;
+  try {
+    const printers = unwrap(await api.getPrinters());
+    els.printPrinter.innerHTML = '';
+    if (!printers.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '系统默认打印机';
+      els.printPrinter.appendChild(opt);
+    } else {
+      // 倒序展示打印机列表，仍默认选中系统默认打印机
+      const ordered = printers.slice().reverse();
+      let defaultIndex = ordered.findIndex((printer) => printer.isDefault);
+      if (defaultIndex < 0) defaultIndex = 0;
+      ordered.forEach((printer, index) => {
+        const opt = document.createElement('option');
+        opt.value = printer.name;
+        opt.textContent = printer.displayName || printer.name;
+        if (index === defaultIndex) opt.selected = true;
+        els.printPrinter.appendChild(opt);
+      });
+    }
+  } catch (_) {
+    els.printPrinter.innerHTML = '';
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = '系统默认打印机';
+    els.printPrinter.appendChild(opt);
+  } finally {
+    els.printConfirm.disabled = false;
+  }
+}
+
+async function printDetail() {
+  if (!state.selected) {
+    toast('请先选择一个待办', true);
+    return;
+  }
+  if (state.mode === 'edit') await finishEdit();
+  els.printModalTitle.textContent = `打印 - ${state.selected.title}`;
+  els.printPreview.innerHTML = els.preview.innerHTML;
+  els.printDuplex.value = 'simplex';
+  els.printCopies.value = '1';
+  els.printModal.classList.remove('hidden');
+  await loadPrinters();
+}
+
+function closePrintModal() {
+  els.printModal.classList.add('hidden');
+}
+
+async function confirmPrint() {
+  const deviceName = els.printPrinter.value || '';
+  const duplex = els.printDuplex.value || 'simplex';
+  const copies = Math.max(1, Math.min(99, Number(els.printCopies.value) || 1));
+  closePrintModal();
+  if (printing) return;
+  printing = true;
+  els.printBtn.disabled = true;
+  els.printLoading.classList.remove('hidden');
+  // 先让 loading 渲染出来，再触发可能阻塞主进程的打印调用
+  await new Promise((resolve) =>
+    requestAnimationFrame(() => setTimeout(resolve, 80))
+  );
+  try {
+    const result = unwrap(await api.printDetail({ deviceName, copies, duplex }));
+    const reason = (result && result.failureReason) || '';
+    if (result && result.success === false && reason && !/cancel|取消/i.test(reason)) {
+      toast(`打印失败：${reason}`, true);
+    } else if (result && result.success) {
+      toast('已发送到打印机');
+    }
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    els.printLoading.classList.add('hidden');
+    els.printBtn.disabled = false;
+    printing = false;
+  }
+}
+
+async function openDataDir() {
+  try {
+    unwrap(await api.openDataDir());
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+let dragDepth = 0;
+
+function hasFiles(event) {
+  const types = event.dataTransfer && event.dataTransfer.types;
+  return Boolean(types && Array.from(types).includes('Files'));
+}
+
+async function importDroppedFiles(files) {
+  const list = Array.from(files || []).filter((file) => /\.(md|txt)$/i.test(file.name));
+  if (!list.length) {
+    toast('仅支持拖入 .md 或 .txt 文件', true);
+    return;
+  }
+  await flushDraft();
+  let added = 0;
+  let lastItem = null;
+  for (const file of list) {
+    try {
+      const content = await file.text();
+      const created = unwrap(await api.importTodo(file.name, content));
+      lastItem = created;
+      added += 1;
+    } catch (err) {
+      toast(`${file.name} 导入失败：${err.message}`, true);
+    }
+  }
+  if (!added) return;
+  if (state.view !== 'todo') {
+    state.view = 'todo';
+    updateTabs();
+  }
+  await loadList();
+  if (lastItem) {
+    const item = state.items.find((entry) => entry.relPath === lastItem.relPath) || lastItem;
+    await selectItem(item);
+  }
+  toast(`已添加 ${added} 个待办`);
+}
+
 async function completeItem(item) {
   await flushDraft();
   try {
@@ -808,6 +956,11 @@ document.addEventListener('keydown', (event) => {
     closeConfirm(false);
     return;
   }
+  if (!els.printModal.classList.contains('hidden')) {
+    event.preventDefault();
+    closePrintModal();
+    return;
+  }
   if (!els.configModal.classList.contains('hidden')) {
     event.preventDefault();
     hideConfigModal();
@@ -830,6 +983,34 @@ els.confirmModal.addEventListener('click', (event) => {
 });
 els.redo.addEventListener('click', redoSelected);
 els.remove.addEventListener('click', removeSelected);
+els.printBtn.addEventListener('click', printDetail);
+els.printConfirm.addEventListener('click', confirmPrint);
+els.printCancel.addEventListener('click', closePrintModal);
+els.openDataBtn.addEventListener('click', openDataDir);
+
+document.addEventListener('dragenter', (event) => {
+  if (!hasFiles(event)) return;
+  event.preventDefault();
+  dragDepth += 1;
+  els.dropOverlay.classList.remove('hidden');
+});
+document.addEventListener('dragover', (event) => {
+  if (!hasFiles(event)) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+});
+document.addEventListener('dragleave', (event) => {
+  if (!hasFiles(event)) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) els.dropOverlay.classList.add('hidden');
+});
+document.addEventListener('drop', (event) => {
+  if (!hasFiles(event)) return;
+  event.preventDefault();
+  dragDepth = 0;
+  els.dropOverlay.classList.add('hidden');
+  importDroppedFiles(event.dataTransfer.files);
+});
 els.priority.addEventListener('change', changePriority);
 els.editor.addEventListener('input', scheduleSave);
 els.sync.addEventListener('click', runSync);

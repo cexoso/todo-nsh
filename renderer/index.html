@@ -68,6 +68,7 @@
                 </select>
               </label>
               <button id="toggle-mode-btn" type="button" title="双击预览内容可直接编辑">编辑</button>
+              <button id="print-btn" type="button" title="打印当前待办详情">打印</button>
               <button id="redo-btn" type="button" class="primary-soft hidden">重做</button>
               <button id="delete-btn" type="button" class="danger">删除</button>
             </div>
@@ -86,14 +87,65 @@
       </main>
     </div>
 
-    <button id="config-btn" class="floating-settings" type="button" title="Gitee 同步设置" aria-label="设置">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-        <path
-          fill="currentColor"
-          d="M19.14 12.94a7.43 7.43 0 0 0 .05-.94 7.43 7.43 0 0 0-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.3 7.3 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.58.23-1.12.54-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.43 7.43 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .6.22l2.39-.96c.5.4 1.04.71 1.62.94l.36 2.54a.5.5 0 0 0 .5.42h3.84a.5.5 0 0 0 .5-.42l.36-2.54c.58-.23 1.12-.54 1.62-.94l2.39.96a.5.5 0 0 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"
-        />
-      </svg>
-    </button>
+    <div class="floating-actions">
+      <button id="open-data-btn" class="floating-btn" type="button" title="在资源管理器中打开 data 目录" aria-label="打开数据目录">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"
+          />
+        </svg>
+      </button>
+      <button id="config-btn" class="floating-btn" type="button" title="Gitee 同步设置" aria-label="设置">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M19.14 12.94a7.43 7.43 0 0 0 .05-.94 7.43 7.43 0 0 0-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.3 7.3 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.58.23-1.12.54-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.43 7.43 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .6.22l2.39-.96c.5.4 1.04.71 1.62.94l.36 2.54a.5.5 0 0 0 .5.42h3.84a.5.5 0 0 0 .5-.42l.36-2.54c.58-.23 1.12-.54 1.62-.94l2.39.96a.5.5 0 0 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"
+          />
+        </svg>
+      </button>
+    </div>
+
+    <div id="drop-overlay" class="drop-overlay hidden">
+      <div class="drop-overlay-inner">释放以添加待办（支持 .md / .txt）</div>
+    </div>
+
+    <div id="print-loading" class="print-loading hidden">
+      <div class="print-loading-card">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>正在准备打印…</span>
+      </div>
+    </div>
+
+    <div id="print-modal" class="modal hidden">
+      <div class="modal-card print-modal-card">
+        <h3 id="print-modal-title">打印</h3>
+        <div class="print-preview-wrap">
+          <div id="print-preview" class="print-sheet markdown-body"></div>
+        </div>
+        <div class="print-controls">
+          <label>
+            <span>打印机</span>
+            <select id="print-printer"></select>
+          </label>
+          <label class="print-duplex">
+            <span>单双面打印</span>
+            <select id="print-duplex">
+              <option value="simplex" selected>单面打印</option>
+              <option value="longEdge">双面长边翻转</option>
+            </select>
+          </label>
+          <label class="print-copies">
+            <span>份数</span>
+            <input id="print-copies" type="number" min="1" max="99" value="1" />
+          </label>
+          <div class="print-actions">
+            <button id="print-cancel" type="button">取消</button>
+            <button id="print-confirm" type="button" class="primary">打印</button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <div id="sync-modal" class="modal hidden">
       <div class="modal-card">

@@ -20,10 +20,12 @@
       "preload.js",
       "lib/**/*",
       "renderer/**/*",
+      "build/icon.png",
       "package.json"
     ],
     "win": {
-      "target": ["dir"]
+      "target": ["dir"],
+      "icon": "build/icon.ico"
     }
   },
   "devDependencies": {

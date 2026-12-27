@@ -1,7 +1,8 @@
 'use strict';
 
 const path = require('path');
-const { app, BrowserWindow, ipcMain, Menu } = require('electron');
+const fs = require('fs');
+const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
 const { createStorage, migrateLegacyData } = require('./lib/storage');
 const sync = require('./lib/sync');
 const { watchDirectories } = require('./lib/watcher');
@@ -27,6 +28,56 @@ function handle(channel, fn) {
 handle('todo:list', () => storage.listTodos());
 handle('done:list', () => storage.listDone());
 handle('todo:create', (content) => storage.createTodo(content));
+handle('todo:import', (name, content) => storage.importTodo(name, content));
+handle('app:open-data-dir', async () => {
+  fs.mkdirSync(dataDir, { recursive: true });
+  const error = await shell.openPath(dataDir);
+  if (error) throw new Error(error);
+  return dataDir;
+});
+ipcMain.handle('print:printers', async (event) => {
+  try {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    if (!win || win.isDestroyed()) return { ok: true, data: [] };
+    const printers = await win.webContents.getPrintersAsync();
+    return {
+      ok: true,
+      data: (printers || []).map((printer) => ({
+        name: printer.name || '',
+        displayName: printer.displayName || printer.name || '',
+        isDefault: Boolean(printer.isDefault),
+      })),
+    };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+});
+ipcMain.handle('app:print', (event, options) => {
+  return new Promise((resolve) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    if (!win || win.isDestroyed()) {
+      resolve({ ok: true, data: { success: false, failureReason: '' } });
+      return;
+    }
+    const deviceName = options && options.deviceName ? String(options.deviceName) : '';
+    const copies = Math.max(1, Math.min(99, Number(options && options.copies) || 1));
+    const duplexRaw = options && options.duplex ? String(options.duplex) : 'simplex';
+    const duplexMode = ['simplex', 'shortEdge', 'longEdge'].includes(duplexRaw)
+      ? duplexRaw
+      : 'simplex';
+    const printOptions = {
+      silent: Boolean(deviceName),
+      deviceName: deviceName || undefined,
+      copies,
+      duplexMode,
+      printBackground: false,
+    };
+    // 打印当前页面的打印视图（由 CSS @media print 控制只输出详情内容）
+    win.webContents.print(printOptions, (success, failureReason) => {
+      resolve({ ok: true, data: { success, failureReason: failureReason || '' } });
+    });
+  });
+});
 handle('todo:read', (relPath) => storage.readTodo(relPath));
 handle('todo:write', (relPath, content) => storage.writeTodo(relPath, content));
 handle('todo:priority', (relPath, priority) => storage.setPriority(relPath, priority));
@@ -82,6 +133,7 @@ function createWindow() {
     minWidth: 760,
     minHeight: 480,
     title: '待办',
+    icon: path.join(__dirname, 'build', 'icon.png'),
     backgroundColor: '#f5f6f8',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

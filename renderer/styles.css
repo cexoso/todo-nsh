@@ -101,11 +101,18 @@ button {
   box-shadow: 0 3px 10px rgba(28, 138, 92, 0.35);
 }
 
-.floating-settings {
+.floating-actions {
   position: fixed;
   left: 16px;
   bottom: 16px;
   z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  print-color-adjust: exact;
+}
+
+.floating-btn {
   width: 40px;
   height: 40px;
   display: flex;
@@ -120,16 +127,229 @@ button {
   transition: color 0.15s, box-shadow 0.15s, background 0.15s, transform 0.25s;
 }
 
-.floating-settings:hover {
+.floating-btn:hover {
   color: var(--accent);
   background: var(--accent-soft);
   border-color: rgba(59, 110, 245, 0.35);
   box-shadow: 0 5px 16px rgba(59, 110, 245, 0.28);
+}
+
+#config-btn:hover {
   transform: rotate(45deg);
 }
 
-.floating-settings svg {
+.floating-btn svg {
   display: block;
+}
+
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(59, 110, 245, 0.18);
+  border: 3px dashed var(--accent);
+  pointer-events: none;
+}
+
+.drop-overlay-inner {
+  padding: 16px 28px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 600;
+  box-shadow: 0 8px 28px rgba(59, 110, 245, 0.28);
+}
+
+.print-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(18, 25, 38, 0.36);
+}
+
+.print-loading-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 26px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.22);
+}
+
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(59, 110, 245, 0.25);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.toolbar-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.modal-card.print-modal-card {
+  width: 900px;
+  max-width: calc(100vw - 48px);
+  height: calc(100vh - 48px);
+  max-height: calc(100vh - 48px);
+  min-height: 380px;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 22px 16px;
+  overflow: hidden;
+}
+
+.modal-card.print-modal-card h3 {
+  flex: 0 0 auto;
+  margin: 0 0 12px;
+  font-size: 16px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.print-preview-wrap {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #eef1f5;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+/* A4 纸张预览：210mm × 297mm（提高优先级，避免被 .markdown-body 的滚动/高度规则覆盖） */
+.print-preview-wrap .print-sheet {
+  box-sizing: border-box;
+  flex: none;
+  width: 210mm;
+  max-width: 100%;
+  min-height: 297mm;
+  height: auto;
+  max-height: none;
+  margin: 0 auto;
+  overflow: visible;
+  padding: 16mm 14mm;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+
+.print-controls {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.print-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #555e6b;
+}
+
+.print-controls > label:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.print-controls select,
+.print-controls input {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fafbfc;
+  font-size: 13px;
+  outline: none;
+}
+
+.print-controls select {
+  width: 100%;
+}
+
+.print-controls select:focus,
+.print-controls input:focus {
+  border-color: var(--accent);
+  background: #fff;
+}
+
+.print-controls .print-copies,
+.print-controls .print-duplex {
+  flex: none;
+}
+
+.print-controls .print-copies input {
+  width: 76px;
+}
+
+.print-controls .print-duplex select {
+  width: 150px;
+}
+
+.print-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+
+.print-actions button {
+  height: 32px;
+  min-width: 76px;
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.print-actions button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.print-actions button:hover {
+  background: #f5f7fa;
+}
+
+.print-actions button.primary:hover {
+  background: #2f5dd8;
 }
 
 .focus-overlay {
@@ -908,4 +1128,74 @@ button {
 
 .toast.error {
   background: var(--danger);
+}
+
+/* ---------- 打印视图：只输出待办详情 ---------- */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 16mm 14mm;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: transparent !important;
+    -webkit-print-color-adjust: economy;
+    print-color-adjust: economy;
+  }
+
+  .app,
+  .detail-pane,
+  .detail,
+  .content-area,
+  .markdown-body {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .sidebar,
+  .floating-actions,
+  .drop-overlay,
+  .print-loading,
+  .focus-overlay,
+  .modal,
+  .toast,
+  .toolbar,
+  .empty-state {
+    display: none !important;
+  }
+
+  .app {
+    display: block !important;
+    height: auto !important;
+  }
+
+  .detail-pane {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .detail:not(.hidden) {
+    display: block !important;
+  }
+
+  .content-area {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .markdown-body {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .editor {
+    display: none !important;
+  }
 }
