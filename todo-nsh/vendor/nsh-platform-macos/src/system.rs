@@ -1316,6 +1316,14 @@ fn follow_text_field(
 fn show_dialog(surface: &Rc<Surface>, dialog: &AlertDialogRequest) {
     let mtm = surface.mtm;
     let alert = NSAlert::new(mtm);
+    // A development host has no app bundle, so NSAlert's default
+    // `NSApplicationIcon` is the generic application folder. Use the icon
+    // the host loaded from its `--icon` option instead.
+    if let Some(icon) = NSApplication::sharedApplication(mtm).applicationIconImage() {
+        // SAFETY: `setIcon:` is unsafe only because it might not take `None`;
+        // this passes an image.
+        unsafe { alert.setIcon(Some(&icon)) };
+    }
     let answer = Rc::new(DialogAnswer {
         id: dialog.id,
         surface: Rc::downgrade(surface),

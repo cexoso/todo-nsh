@@ -127,6 +127,7 @@ NSH 0.11.1 在 macOS 上把普通 `AlertDialog` 作为 `NSAlert` sheet 展示。
 项目通过 `Cargo.toml` 的 `[patch.crates-io]` 指向 `vendor/nsh-platform-macos`：
 
 - 普通警示框仍由 `nsh/base` 的 `AlertDialog` 创建，仍是原生 `NSAlert`；
+- 原生警示框显式使用应用图标，避免 development host 回退到系统通用文件夹图标；
 - 普通警示框改用 app-modal `runModal()`，并设置 `NSWindowAnimationBehavior::None`；
 - action sheet 继续保留 sheet 语义。
 
