@@ -1,0 +1,12 @@
+{
+  "name": "待办",
+  "id": "com.example.app",
+  "icon": "icon.png",
+  "version": "1.0.0",
+  "build": 1,
+  "dependencies": {
+    "todo-native": {
+      "path": "ext/todo-native"
+    }
+  }
+}

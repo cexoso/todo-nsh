@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "todo-native",
+      "version": "0.1.0",
+      "path": "ext/todo-native",
+      "module": "todo-native"
+    }
+  ]
+}
