@@ -29,5 +29,5 @@ The dialog is still the native AppKit `NSAlert` created by `nsh/base`'s
 ## Removal
 
 When upstream NSH fixes the macOS alert presentation, remove this directory
-and the `[patch.crates-io]` entry from `todo-nsh/Cargo.toml`, then rerun the
-real-host timing check.
+and the `[patch.crates-io]` entry from `Cargo.toml`, then rerun the real-host
+timing check.

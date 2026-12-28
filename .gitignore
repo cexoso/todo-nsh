@@ -1,15 +1,16 @@
-# 用户数据（待办 Markdown 文件，通过 Gitee API 同步）
-data/
+# NSH build output
+.nsh/
+target/
 
-# 依赖与构建产物
+# Test databases
+*.sqlite3
+*.sqlite3-*
+
+# Dependencies and packaged output
 node_modules/
-src-tauri/target/
-src-tauri/gen/
-
-# 打包产物
 dist/
 
-# 日志与系统文件
+# Logs and OS files
 *.log
 .DS_Store
 Thumbs.db

@@ -1,99 +1,104 @@
-# Todo List（桌面版）
+# Todo NSH
 
-基于 Tauri（Rust 后端 + WebView2 前端）的桌面待办程序。每个待办项都是一个 Markdown 文件，不依赖数据库。界面样式、交互与图标与 Electron 版本保持一致。
-
-## 构建环境
-
-- Rust 工具链：`stable-x86_64-pc-windows-gnu`（见 `rust-toolchain.toml`）
-- MinGW-w64（需要 `gcc`、`windres`、`dlltool` 等），构建时加入 `PATH`
-- Windows 已内置 WebView2 运行时
-
-`src-tauri/.cargo/config.toml` 已配置使用 `rust-lld` 链接，避免旧版 MinGW gcc 链接导致导入表异常。
-
-## 开发运行
-
-```bash
-export PATH="/d/ProgramFiles/mingw64/bin:$PATH"
-cd src-tauri
-cargo run
-```
-
-## 打包 Windows 目录版
-
-```bash
-bash scripts/build-tauri-win.sh
-```
-
-产物位于 `dist/tauri-win/`。打包脚本会自动选择工具链：
-
-- 检测到 Visual Studio C++ 工具链（`cl.exe`，需安装「使用 C++ 的桌面开发」工作负载）时使用 MSVC 工具链，`webview2-com-sys` 会把 `WebView2Loader` 静态链接进 exe，**产物只有单个 `待办.exe`**。
-- 未检测到时回退到 GNU（MinGW）工具链，同时产出 `WebView2Loader.dll`，两者必须放在同一目录，否则 WebView2 初始化会报「找不到 WebView2Loader.dll」。
-
-整个目录可直接拷贝到 Windows 电脑运行，无需安装。打包不会带上 `data/` 中的个人数据。
-
-若需要单文件 exe，请以管理员身份执行一次（Visual Studio 安装需要提权）：
-
-```powershell
-& "C:\Program Files (x86)\Microsoft Visual Studio\Installer\setup.exe" modify `
-  --installPath "D:\Program Files\Microsoft Visual Studio\18\Community" `
-  --add Microsoft.VisualStudio.Workload.VCTools --quiet --norestart
-```
-
-安装完成后重新执行 `bash scripts/build-tauri-win.sh` 即可得到单文件版本。
+一个完全本地运行的桌面待办应用，使用 [NSH](https://nsh.dev/) 的 TSX 界面与 SQLite 持久化。界面、状态和业务动作由 TSX 表达，Rust 只提供数据库访问。
 
 ## 功能
 
-- 左侧顶部输入框输入内容后按回车即可快速创建待办。
-- 点击「专注」开始 25 分钟倒计时，整个界面弹出专注遮罩显示大号倒计时；遮罩不可手动关闭、点击空白处无效，只能点击「停止专注」结束（或倒计时自然归零）。倒计时仅在内存中运行，不写文件、不做记录。
-- 详情页工具栏的「专注」按钮用于专注完成当前任务：点击后弹出同一专注浮层，上方显示 25 分钟倒计时，下方以只读方式展示该待办的 Markdown 内容（可选择复制，不可编辑），点击「停止专注」结束。
-- 点击左侧列表项，在右侧查看详情；详情默认为 Markdown 预览模式，双击预览内容即可进入源码编辑并将光标定位到双击处，输入后自动保存；点击「完成」或按 `Esc` 返回预览模式。
-- 待办详情页可通过「优先级」下拉框设置 0–7 级（数字越大优先级越高），列表按优先级从高到低展示，并显示 `P0`–`P7` 标记。优先级写在 Markdown 文件的 frontmatter（`---` 区块）中，默认 0；预览时该区块不会显示。
-- 点击待办列表项右侧的 `✓` 按钮将其移入 `done/<完成日期>/` 目录；「已完成」标签页按日期分组展示。
-- 已完成的项不可编辑；点击「重做」会复制一份到 `todo/` 列表，原文件保留。复制时会自动去掉旧文件名开头的日期时间戳（如 `20261216-181718-`）；若目标目录已有同名文件，仍按 `-1`、`-2` 追加后缀。
-- 双击详情页顶部的待办名称可直接重命名（对应 Markdown 文件同步改名，同名自动追加后缀）；按 `Enter` 或失焦保存，按 `Esc` 取消。
-- 点击「删除」并在弹窗中确认后移除对应的 Markdown 文件（取消或按 `Esc` 不删除）。
-- 点击详情页工具栏的「打印」会弹出标题为「打印 - 待办名称」的打印预览框（撑满窗口高度，A4 纸张预览）：可预览打印内容，选择打印机、单双面打印（单面打印 / 双面长边翻转）与份数，点击「打印」后通过 Rust 直接调用 Windows 打印接口（GDI）提交给所选打印机。若正处于编辑模式会先保存并切回预览再打开打印框。
-- 支持将 `.md` / `.txt` 文件拖入窗口添加待办：`.md` 保持原文与优先级，文件名取原文件名；`.txt` 自动转为 Markdown，以文件名作为一级标题写入 `todo/` 目录；同名自动追加 `-1`、`-2` 后缀。
-- 左下角悬浮的文件夹按钮可在 Windows 资源管理器中打开 `data` 目录。
-- 程序会实时监听 `data/todo/` 与 `data/done/`（含子目录）：外部新增、修改、删除 Markdown 文件后，左侧列表和当前详情会自动刷新；编辑中的文本不会被外部变更覆盖。
-- 同步通过 Gitee REST API 实现，**不依赖本地 Git 客户端**。配置以独立加密文件 `sync-config.enc` 保存在系统应用数据目录（不写入 `data/`、不会被同步），内容使用内置高强度口令经 scrypt 派生密钥 + AES-256-GCM 加密。首次点击「同步」或点击左下角悬浮的齿轮设置按钮时弹出配置框，填写 git remote 地址（如 `https://gitee.com/your-name/repo.git` 或 `git@gitee.com:your-name/repo.git`）、分支、仓库内目录（可选）及 Gitee 私人令牌（`access_token`）；再次打开设置会回显已保存的令牌。
-- 点击「同步」会打开操作步骤弹窗，依次显示「校验配置 → 下载服务器更新 → 自动合并冲突文件 → 上传本地变更 → 完成同步」，执行期间不能关闭，完成后显示下载/上传/合并数量摘要。同步依据文件 Git blob SHA 与上次同步基线做双向增量同步：本地与远端同时被修改的文件会**自动按行合并**（保留双方内容），合并结果同时写回本地并提交到服务器，不再因冲突而中断同步。
+- 快速创建待办；
+- 编辑标题、Markdown 正文和优先级（P0–P7）；
+- 按优先级排序；
+- 完成、已完成列表、重做；
+- 取消或确认删除；
+- 待办和已完成视图切换；
+- 数据在应用重启后保留。
+
+当前版本聚焦本地核心流程。Markdown 预览、专注计时、导入与同步等功能不在这一版范围内。
+
+## 技术边界
+
+NSH 的 TSX 不是 WebView 页面，而是由 NSH 编译并运行在其 Rust 渲染引擎中：
+
+- 应用声明、布局、交互和业务规则由 TSX 表达；
+- 绘制、窗口、输入和平台适配由 NSH 自身的 Rust 引擎负责；
+- 项目的 Rust 原生模块 `todo-native` 只负责 SQLx + SQLite 持久化。
+
+因此，TSX 修改可以热更新；只有数据库接口或原生模块变化时才需要重新编译 Rust。NSH、SQLx 和 Tokio 的首次构建仍会产生较大的 `target/`，该目录不会提交到 Git。
+
+## 目录
+
+```text
+App.tsx                          NSH 应用入口
+src/store.ts                     signal 状态与应用动作
+src/pages/                       页面
+src/components/                  待办列表、详情、已完成列表
+src/ui/                          通用按钮
+ext/todo-native/src/lib.rs       SQLx + SQLite 原生模块
+ext/todo-native/migrations/      数据库 schema
+tests/features/todo.feature      可读的行为规格
+tests/features/todo.test.tsx     行为场景执行入口
+tests/steps/todo.ts              真实 UI 操作步骤
+tests/bdd.ts                     轻量 Given/When/Then DSL
+vendor/nsh-platform-macos/       NSH 0.11.1 的 macOS 弹窗补丁
+```
 
 ## 数据存储
 
-```
-data/
-├── todo/                 待办项，每项一个 .md 文件
-└── done/YYYY-MM-DD/*.md  已完成项，按完成日期归档
-```
+正式运行时数据库位于 NSH 提供的应用数据目录：
 
-数据目录默认在 exe 同级目录下创建 `data/`；旧版根目录下的 `todo/`、`done/` 会在启动时自动迁入 `data/`。如需更换位置，可在启动前设置环境变量 `TODO_LIST_DATA_DIR` 指向新的数据目录。
-
-文件名（去掉 `.md`）作为列表标题，Markdown 文件首个非空行用于生成文件名。快速创建的内容会以 H1 标题（`# 内容`）写入；若输入本身已是标题，会统一规范为 H1，不会重复添加 `#`。创建、完成、重做时若目标目录已有同名文件，会自动追加 `-1`、`-2` 等后缀，不会覆盖原文件。
-
-## 项目结构
-
-```
-src-tauri/            Rust 后端（Tauri 2）
-  src/main.rs         命令注册与窗口初始化
-  src/storage.rs      文件存储（todo / done、优先级、导入、重命名等）
-  src/markdown.rs     frontmatter 与优先级解析
-  src/gitee.rs        Gitee REST API 客户端
-  src/sync.rs         双向增量同步与冲突自动合并
-  src/secure.rs       AES-256-GCM 配置加密
-  src/watcher.rs      目录实时监听
-  src/print.rs        Windows 打印机枚举与 GDI 打印
-  icons/              应用图标
-renderer/             前端页面（index.html / styles.css / renderer.js）
-  tauri-shim.js       前端 todoApi 到 Tauri 命令的桥接
-  vendor/marked.umd.js Markdown 渲染库
-scripts/build-tauri-win.sh  目录版打包脚本
+```text
+<nsh_core::data_dir()>/todos.sqlite3
 ```
 
-## 测试
+表结构在 `ext/todo-native/migrations/0001_init.sql`：
 
-```bash
-cd src-tauri
-export PATH="/d/ProgramFiles/mingw64/bin:$PATH"
-cargo test
+```sql
+todos(id, title, body, priority, status, created_at, updated_at, completed_at)
 ```
+
+SQLx 只启用当前需要的 feature：`runtime-tokio`、`sqlite`、`derive`。
+
+`nsh test` 的 headless 引擎按设计不提供 `data_dir`。测试会在 NSH 应用 storage 中写入一个测试数据库文件名，Rust 只在 `data_dir` 不存在时读取它，并在系统临时目录为每个场景创建独立 SQLite 文件。正式运行始终优先使用 `nsh_core::data_dir()`。
+
+## 开发与测试
+
+需要已安装 NSH CLI 和 Rust stable：
+
+```sh
+nsh check
+nsh test
+```
+
+也可以在真实 macOS host 上运行同一组行为场景：
+
+```sh
+nsh test --target macos
+```
+
+测试通过 `nsh/test` 打开真实应用引擎，执行输入、点击、删除确认和页面观察，并直接读写真实 SQLite。关闭再打开应用也由同一个行为场景验证。
+
+`tests/features/todo.feature` 是可读的产品规格；执行入口是与它对应的 TSX 场景，因为 NSH 0.11 没有内建 Gherkin runner。新增或修改场景时，应同时更新 `.feature`、场景函数和步骤。
+
+构建与运行：
+
+```sh
+nsh run
+nsh build
+nsh test --coverage
+```
+
+如需回收构建缓存，可在仓库根目录或 `ext/todo-native/` 执行 `cargo clean`。
+
+## macOS 弹窗补丁
+
+NSH 0.11.1 在 macOS 上把普通 `AlertDialog` 作为 `NSAlert` sheet 展示。AppKit 的 sheet 打开路径会在 `NSSheetMoveHelper`/`NSMoveHelper` 中停留约 250–400 ms 才发布首帧，用户会先看到短暂停顿，再看到弹窗淡入。
+
+项目通过 `Cargo.toml` 的 `[patch.crates-io]` 指向 `vendor/nsh-platform-macos`：
+
+- 普通警示框仍由 `nsh/base` 的 `AlertDialog` 创建，仍是原生 `NSAlert`；
+- 原生警示框显式使用应用图标，避免 development host 回退到系统通用文件夹图标；
+- 普通警示框改用 app-modal `runModal()`，并设置 `NSWindowAnimationBehavior::None`；
+- action sheet 继续保留 sheet 语义。
+
+这个补丁依赖 stable 渠道的 `nsh 0.11.1 (9b9260c)`。nightly 构建会把自己的 Git revision 写入所有 NSH crate，忽略本项目的 `[patch.crates-io]`；可用 `nsh upgrade stable` 切回并重新运行 `nsh check` 确认补丁未被忽略。
+
+这是对 NSH 0.11.1 的最小本地补丁，集中修改在 `vendor/nsh-platform-macos/src/system.rs`。升级 NSH 或上游修复后应删除 vendored crate 和 `Cargo.toml` 中的 patch，并重新做真实 host 时序验证。
