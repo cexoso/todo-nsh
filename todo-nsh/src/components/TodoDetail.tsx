@@ -26,7 +26,6 @@ function DeleteTodoAction(props: { todo: Todo; disabled?: boolean }) {
     if (opening() || deleting()) return;
     opening.set(true);
     try {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       const { action } = await AlertDialog.show({
         title: "删除待办？",
         description: `“${props.todo.title}”删除后无法恢复。`,

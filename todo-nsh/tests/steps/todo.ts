@@ -7,6 +7,9 @@ let nextDatabase = 0;
 export interface TodoApp {
   app: App;
   dialogText?: string;
+  dialogSheet?: boolean;
+  pendingDeleteLabel?: string;
+  pendingDeleteDisabled?: boolean;
 }
 
 export interface TodoScenario extends TodoApp {
@@ -149,6 +152,9 @@ export function thenActiveListContains({ app }: TodoApp, title: string) {
 export async function whenIDeleteSelected(context: TodoApp, confirm: boolean) {
   const { app } = context;
   app.onDialog((dialog) => {
+    context.dialogSheet = dialog.sheet;
+    context.pendingDeleteLabel = app.texts("id:delete-selected").join(" ");
+    context.pendingDeleteDisabled = !app.enabled("id:delete-selected");
     context.dialogText = [
       dialog.title,
       dialog.message,
@@ -177,6 +183,16 @@ export function thenDeleteDialogWasShown({ dialogText }: TodoApp) {
   expect(dialogText).toContain("删除待办？");
   expect(dialogText).toContain("取消");
   expect(dialogText).toContain("删除");
+}
+
+export function thenDeleteWaitsAsANativeAlert({
+  dialogSheet,
+  pendingDeleteLabel,
+  pendingDeleteDisabled,
+}: TodoApp) {
+  expect(dialogSheet).toBe(false);
+  expect(pendingDeleteLabel).toContain("确认中…");
+  expect(pendingDeleteDisabled).toBe(true);
 }
 
 export function thenTodoStillVisible({ app }: TodoApp, title: string) {

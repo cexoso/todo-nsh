@@ -1,0 +1,10 @@
+[workspace]
+members = []
+resolver = "3"
+
+# NSH 0.11.1 shows a normal macOS AlertDialog as a sheet, whose AppKit
+# opening animation takes 250-400 ms before the first visible frame. The
+# vendored crate keeps the same NSAlert but shows regular alerts app-modal
+# without the window animation; action sheets keep their sheet behavior.
+[patch.crates-io]
+nsh-platform-macos = { path = "vendor/nsh-platform-macos" }

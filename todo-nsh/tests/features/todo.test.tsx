@@ -4,6 +4,7 @@ import {
   thenActiveListContains,
   thenAddIsDisabledAndListEmpty,
   thenDeleteDialogWasShown,
+  thenDeleteWaitsAsANativeAlert,
   thenDoneListIsEmpty,
   thenDoneListContains,
   thenEmptyStateIsShown,
@@ -126,6 +127,20 @@ feature("本地待办核心行为", () => {
     then: (context) => {
       thenDeleteDialogWasShown(context);
       thenTodoStillVisible(context, "不要删除我");
+    },
+  });
+
+  scenario("删除确认期间给出明确等待反馈", {
+    given: async () => {
+      const context = await givenEmptyTodoApp(APP);
+      await whenICreateTodo(context, "等待确认");
+      await whenIOpenTodo(context, "等待确认");
+      return context;
+    },
+    when: (context) => whenIDeleteSelected(context, false),
+    then: (context) => {
+      thenDeleteDialogWasShown(context);
+      thenDeleteWaitsAsANativeAlert(context);
     },
   });
 

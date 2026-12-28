@@ -35,6 +35,7 @@ tests/features/todo.feature      可读的行为规格
 tests/features/todo.test.tsx     执行入口
 tests/steps/todo.ts              真实 UI 操作步骤
 tests/bdd.ts                     轻量 Given/When/Then DSL
+vendor/nsh-platform-macos/       NSH 0.11.1 的原生弹窗延迟补丁（见下）
 ```
 
 ## 数据存储
@@ -73,11 +74,11 @@ nsh test
 - 让 Rust 模块读写真实 SQLite；
 - 关闭并重新打开应用，验证数据持久化。
 
-当前共有 17 个行为/持久化测试：
+当前共有 18 个行为/持久化测试：
 
-- 11 个 UI 行为场景；
+- 13 个 UI 行为场景；
 - 5 个 Rust/SQLite 单元测试；
-- 1 个“重启应用后数据仍在”的 BDD 场景。
+- 其中 1 个 UI 场景验证删除确认期间的用户反馈。
 
 `todo.feature` 是可读的产品规格；执行入口是与它对应的 TSX 场景，因为 NSH 0.11 没有内建 Gherkin runner。新增或修改场景时，应同时更新 `.feature`、场景函数和步骤，保持三者一致。
 
@@ -118,6 +119,20 @@ nsh test --target macos         # 在真实 macOS host 上跑同一组步骤
 如需回收构建缓存，可在 `todo-nsh/` 或 `ext/todo-native/` 执行 `cargo clean`；不建议把 `target/` 提交到仓库。
 
 父仓库根目录的 Rust 工具链和 `rust-lld` 配置原本是 Windows Tauri 专用的。新目录使用自己的 `rust-toolchain.toml`（`stable`），根 `.cargo/config.toml` 已收窄为只对 `x86_64-pc-windows-gnu` 生效，避免影响 NSH 在其他平台构建。
+
+## macOS 系统删除确认框补丁
+
+NSH 0.11.1 在 macOS 上把普通 `AlertDialog` 作为 `NSAlert` sheet 展示。AppKit 的 sheet 打开路径会先在 `NSSheetMoveHelper`/`NSMoveHelper` 中做约 250–400 ms 的动画准备，期间窗口服务器没有可发布的中间帧，所以用户看到的是“先卡住、再快速淡入”。
+
+项目通过 `Cargo.toml` 的 `[patch.crates-io]` 指向 `vendor/nsh-platform-macos`：
+
+- 普通警示框仍由 `nsh/base` 的 `AlertDialog` 创建，仍是原生 `NSAlert`；
+- 普通警示框改用 app-modal `runModal()`，并设置 `NSWindowAnimationBehavior::None`；
+- action sheet 继续保留 sheet 语义。
+
+这个补丁需要 stable 渠道的 `nsh 0.11.1 (9b9260c)`。nightly 构建会把自己的 Git revision 强制写入所有 NSH crate，忽略本项目的 `[patch.crates-io]`，卡顿会重新出现；可用 `nsh upgrade stable` 切回并重新运行 `nsh check` 确认没有补丁被忽略的警告。
+
+这是对 NSH 0.11.1 的最小本地补丁，集中修改在 `vendor/nsh-platform-macos/src/system.rs`。升级 NSH 或上游修复后应删除 vendored crate 和 `Cargo.toml` 中的 patch，并重新做真实 host 时序验证。
 
 ## 后续建议
 

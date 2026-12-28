@@ -1,4 +1,4 @@
-[build]
+[target.x86_64-pc-windows-gnu]
 # Windows GNU 工具链下使用 Rust 自带的 rust-lld 链接，避免旧版 MinGW gcc 链接导致导入表异常
 # 使用 MSVC 工具链时，打包脚本会通过 RUSTFLAGS="" 清空该设置
 rustflags = ["-C", "linker=rust-lld"]
